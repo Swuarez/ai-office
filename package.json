@@ -8,7 +8,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@mozilla/readability": "^0.6.0",
     "better-sqlite3": "^13.2.0",
+    "linkedom": "^0.18.15",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
