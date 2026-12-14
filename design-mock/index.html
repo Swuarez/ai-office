@@ -90,7 +90,7 @@ svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-wid
 .micbtn:hover{color:var(--text)}
 
 /* office */
-#nebula{position:absolute;inset:0;width:100%;height:100%}
+#office3d{position:absolute;inset:0;width:100%;height:100%}
 .podchip{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;background:rgba(10,10,16,.78);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:500;backdrop-filter:blur(8px);z-index:4;white-space:nowrap}
 .podchip .dot{width:8px;height:8px;border-radius:50%;background:var(--c)}
 .podchip .faint{font-size:11.5px}
@@ -170,8 +170,10 @@ svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-wid
 .args{font-family:"JetBrains Mono",monospace;font-size:12px;line-height:1.6;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:10px;padding:11px 13px;color:#cfd3e0;white-space:pre-wrap}
 .apprbtns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 
-/* search palette */
-.palette{position:absolute;left:50%;top:12%;transform:translateX(-50%);width:min(620px,86%);z-index:8;overflow:hidden}
+/* search palette popup */
+.palette-overlay{position:absolute;inset:0;background:rgba(3,3,6,.62);backdrop-filter:blur(3px);display:none;z-index:30}
+.palette-overlay.open{display:block}
+.palette{position:absolute;left:50%;top:10%;transform:translateX(-50%);width:min(620px,86%);overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.55)}
 .palinput{display:flex;align-items:center;gap:11px;padding:15px 16px;border-bottom:1px solid var(--line)}
 .palinput input{flex:1;background:transparent;border:0;color:var(--text);font-size:15px}
 .palinput input:focus{outline:none}
@@ -207,6 +209,8 @@ svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-wid
 .toggle.on{background:rgba(242,194,48,.25);border-color:rgba(242,194,48,.5)}
 .toggle.on::after{left:18px;background:var(--amber)}
 .sheetghost{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 420px 0 48px;gap:14px}
+@keyframes pulseGlow{from{opacity:.07}to{opacity:.32}}
+.glowpulse{animation:pulseGlow 3.2s ease-in-out infinite alternate}
 /* PART2 */
 </style>
 </head>
@@ -226,7 +230,7 @@ svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-wid
     <button data-tab="brain"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><circle cx="5.5" cy="16.5" r="2.4"/><circle cx="18.5" cy="16.5" r="2.4"/><path d="M10.2 10.6 7 14.6M13.8 10.6 17 14.6M8 16.5h8"/></svg>Brain</button>
     <button data-tab="agents"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="5"/><path d="M12 8V4M12 4h.01M9.5 13.5h.01M14.5 13.5h.01M9 17h6"/></svg>Agents</button>
     <button data-tab="approvals"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Approvals</button>
-    <button data-tab="search"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search</button>
+    <button data-action="search"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search<span class="kbd" style="margin-left:auto">⌘K</span></button>
     <button data-tab="customize"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2.2"/><circle cx="10" cy="16" r="2.2"/></svg>Customize</button>
   </nav>
 
@@ -259,20 +263,19 @@ svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-wid
 <main class="stage">
   <!-- 1 · OFFICE -->
   <section class="view" data-view="office">
-    <canvas id="nebula"></canvas>
+    <canvas id="office3d"></canvas>
     <div class="topbar"><div class="seg">
       <button class="on">Overview</button><button>Pods</button><button>Live</button>
     </div></div>
     <div class="topright">
-      <button class="iconbtn" data-goto="search"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+      <button class="iconbtn" data-open-search><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
       <span class="kbd">⌘K</span>
       <button class="iconbtn" data-goto="customize"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2.2"/><circle cx="10" cy="16" r="2.2"/></svg></button>
     </div>
-    <div class="podchip" style="--x:24%;--y:26%;--c:var(--sky)"><span class="dot"></span>Coding pod<span class="num faint">4 open · Dev working</span></div>
-    <div class="podchip" style="--x:68%;--y:22%;--c:var(--peach)"><span class="dot"></span>Content pod<span class="num faint">2 open · Creator idle</span></div>
-    <div class="podchip" style="--x:46%;--y:72%;--c:var(--mint)"><span class="dot"></span>Research pod<span class="num faint">7 open · Researcher working</span></div>
-    <div class="brainlabel">Brain<span>1,518 notes · live hologram</span></div>
-    <div class="officestats num">3 pods · 3 agents · <span id="openCount">13</span> open tasks<br><span class="faint">42,318 particles</span></div>
+    <div class="podchip" style="--x:26%;--y:28%;--c:var(--sky)"><span class="dot"></span>Coding pod<span class="num faint">4 open · Dev working</span></div>
+    <div class="podchip" style="--x:70%;--y:26%;--c:var(--peach)"><span class="dot"></span>Content pod<span class="num faint">2 open · Creator idle</span></div>
+    <div class="podchip" style="--x:47%;--y:74%;--c:var(--mint)"><span class="dot"></span>Research pod<span class="num faint">7 open · Researcher working</span></div>
+    <div class="officestats num">3 pods · 3 agents · <span id="openCount">13</span> open tasks<br><span class="faint">Brain hologram · live</span></div>
   </section>
 
   <!-- 2 · ROOMS -->
@@ -324,7 +327,7 @@ svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-wid
       <button class="on"><span class="dot" style="background:var(--sky);width:7px;height:7px;border-radius:50%"></span>Coding<span class="faint num">312 notes</span></button>
     </div></div>
     <div class="topright">
-      <button class="iconbtn" data-goto="search"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
+      <button class="iconbtn" data-open-search><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
       <span class="kbd">⌘K</span>
     </div>
     <svg id="graph" preserveAspectRatio="xMidYMid slice"></svg>
@@ -422,12 +425,12 @@ cwd:     workspace/content/</pre>
     </div>
   </section>
 
-  <!-- 6 · SEARCH -->
-  <section class="view" data-view="search">
-    <div class="palette card">
+  <!-- search popup overlay (not a page — opens over any view) -->
+  <div class="palette-overlay" id="searchOverlay">
+    <div class="palette card" role="dialog" aria-label="Search">
       <div class="palinput">
         <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="palInput" placeholder="Search tasks, notes, agents, rooms…" autofocus>
+        <input id="palInput" placeholder="Search tasks, notes, agents, rooms…">
         <span class="kbd">esc</span>
       </div>
       <div class="palresults">
@@ -443,7 +446,7 @@ cwd:     workspace/content/</pre>
       </div>
       <div class="palfoot"><span><span class="kbd">↑↓</span> navigate</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span></div>
     </div>
-  </section>
+  </div>
 
   <!-- 7 · CUSTOMIZE -->
   <section class="view" data-view="customize">
@@ -498,62 +501,35 @@ cwd:     workspace/content/</pre>
 
 <script>
 const views = document.querySelectorAll(".view");
-const navBtns = document.querySelectorAll("#tabnav button");
+const navBtns = document.querySelectorAll("#tabnav button[data-tab]");
 const askbar = document.getElementById("askbar");
+const overlay = document.getElementById("searchOverlay");
+const palInput = document.getElementById("palInput");
 function showTab(name){
   views.forEach(v=>v.classList.toggle("active", v.dataset.view===name));
   navBtns.forEach(b=>b.classList.toggle("active", b.dataset.tab===name));
-  askbar.style.display = (name==="search"||name==="customize") ? "none" : "flex";
-  if(name==="office") startNebula();
+  askbar.style.display = (name==="customize") ? "none" : "flex";
+  if(name==="office" && window.__officeInit) window.__officeInit();
   if(name==="brain") drawGraph();
-  if(name==="search"){ const i=document.getElementById("palInput"); if(i) i.focus(); }
 }
+function openSearch(){
+  overlay.classList.add("open");
+  palInput.value = "";
+  setTimeout(()=>palInput.focus(), 30);
+}
+function closeSearch(){ overlay.classList.remove("open"); }
 navBtns.forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+document.querySelector('[data-action="search"]').addEventListener("click", openSearch);
+document.querySelectorAll("[data-open-search]").forEach(el=>el.addEventListener("click", openSearch));
+overlay.addEventListener("click",(e)=>{ if(e.target===overlay) closeSearch(); });
+addEventListener("keydown",(e)=>{
+  if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); overlay.classList.contains("open") ? closeSearch() : openSearch(); }
+  if(e.key==="Escape") closeSearch();
+});
 document.querySelectorAll("[data-goto]").forEach(el=>el.addEventListener("click",()=>showTab(el.dataset.goto)));
 document.querySelectorAll(".toggle").forEach(t=>t.addEventListener("click",()=>{t.classList.toggle("on");t.setAttribute("aria-checked",t.classList.contains("on"));}));
 
-/* --- office nebula canvas: particle clusters (brain core + 3 room pods) --- */
-let nebulaStarted=false, nebulaRAF=0;
-function startNebula(){
-  if(nebulaStarted) return; nebulaStarted=true;
-  const cv=document.getElementById("nebula"); if(!cv) return;
-  const ctx=cv.getContext("2d");
-  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let W,H,parts=[];
-  const COLORS={core:["#bfe9ff","#7cc4f5","#ffffff","#9fd8ff"],coding:["#7cc4f5","#bfe3ff","#5aa7e8"],content:["#f7b894","#ffd9c2","#f2a97e"],research:["#8ce0bd","#c8f5df","#6fd3a5"]};
-  function seed(){
-    W=cv.width=cv.clientWidth*devicePixelRatio; H=cv.height=cv.clientHeight*devicePixelRatio;
-    parts=[];
-    const clusters=[
-      {x:.5,y:.46,r:.17,cols:COLORS.core,n:1500,glow:"rgba(124,196,245,.16)"},
-      {x:.24,y:.26,r:.12,cols:COLORS.coding,n:800,glow:"rgba(124,196,245,.12)"},
-      {x:.68,y:.22,r:.12,cols:COLORS.content,n:750,glow:"rgba(247,184,148,.12)"},
-      {x:.46,y:.72,r:.13,cols:COLORS.research,n:850,glow:"rgba(140,224,189,.12)"},
-    ];
-    for(const c of clusters){
-      const g=ctx.createRadialGradient(c.x*W,c.y*H,0,c.x*W,c.y*H,c.r*Math.min(W,H)*1.9);
-      g.addColorStop(0,c.glow); g.addColorStop(1,"rgba(0,0,0,0)");
-      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(c.x*W,c.y*H,c.r*Math.min(W,H)*1.9,0,6.29); ctx.fill();
-    }
-    for(const c of clusters) for(let i=0;i<c.n;i++){
-      const a=Math.random()*Math.PI*2, rad=Math.pow(Math.random(),.55)*c.r*Math.min(W,H);
-      parts.push({x:c.x*W+Math.cos(a)*rad,y:c.y*H+Math.sin(a)*rad*.66,r:(Math.random()*2.1+.6)*devicePixelRatio,
-        col:c.cols[i%c.cols.length],ph:Math.random()*6.28,sp:Math.random()*.008+.002});
-    }
-  }
-  function frame(t){
-    ctx.clearRect(0,0,W,H);
-    for(const p of parts){
-      const tw=.55+.45*Math.sin(t*.001*p.sp*60+p.ph);
-      ctx.globalAlpha=tw*.85; ctx.fillStyle=p.col;
-      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,6.29); ctx.fill();
-    }
-    ctx.globalAlpha=1;
-    if(!reduced) nebulaRAF=requestAnimationFrame(frame);
-  }
-  seed(); frame(0);
-  addEventListener("resize",()=>{seed(); if(reduced) frame(0);});
-}
+/* office 3D is initialized by the module script below (window.__officeInit) */
 
 /* --- brain graph (seeded) --- */
 let graphDrawn=false;
@@ -584,13 +560,127 @@ function drawGraph(){
     const c=document.createElementNS(NS,"circle");c.setAttribute("cx",n.x);c.setAttribute("cy",n.y);c.setAttribute("r",n.s);c.setAttribute("fill",n.c);c.setAttribute("opacity",".9");svg.appendChild(c);
   }
   for(const h of hubs){
-    const glow=document.createElementNS(NS,"circle");glow.setAttribute("cx",h.x);glow.setAttribute("cy",h.y);glow.setAttribute("r",h.s*3.2);glow.setAttribute("fill",h.c);glow.setAttribute("opacity",".18");svg.appendChild(glow);
+    const glow=document.createElementNS(NS,"circle");glow.setAttribute("cx",h.x);glow.setAttribute("cy",h.y);glow.setAttribute("r",h.s*3.2);glow.setAttribute("fill",h.c);glow.setAttribute("opacity",".18");glow.setAttribute("class","glowpulse");svg.appendChild(glow);
     const t=document.createElementNS(NS,"text");t.setAttribute("x",h.x+10);t.setAttribute("y",h.y+4);t.setAttribute("fill","#ececf1");t.setAttribute("font-size","13");t.setAttribute("font-family","Inter,sans-serif");t.textContent=h.label;svg.appendChild(t);
   }
 }
 
 const initial=new URLSearchParams(location.search).get("tab");
 showTab(initial && document.querySelector(`[data-view="${initial}"]`) ? initial : "office");
+if(initial==="search") openSearch();
+</script>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+let started = false;
+window.__officeInit = async () => {
+  if (started) return;
+  started = true;
+  try {
+  const canvas = document.getElementById("office3d");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 200);
+  const camBase = new THREE.Vector3(5, 15.5, 20.5);
+  camera.position.copy(camBase);
+  camera.lookAt(0, 0.4, 0.6);
+
+  const paint = () => renderer.render(scene, camera);
+  const resize = () => {
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    paint();
+  };
+  resize();
+  addEventListener("resize", resize);
+
+  scene.add(new THREE.HemisphereLight(0x8fb4d8, 0x04050a, 0.85));
+  const key = new THREE.DirectionalLight(0xffffff, 1.8);
+  key.position.set(6, 12, 8);
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0x7cc4f5, 0.5);
+  rim.position.set(-8, 5, -6);
+  scene.add(rim);
+
+  const loader = new GLTFLoader();
+  const load = async (file) => (await loader.loadAsync("/assets/3d/office/" + file)).scene;
+  const prep = (root) => {
+    root.traverse((o) => {
+      if (o.isMesh) {
+        const glass = !!(o.material && o.material.transparent);
+        o.castShadow = false;
+        o.receiveShadow = true;
+        if (o.material) o.material.envMapIntensity = 0.5;
+      }
+    });
+    return root;
+  };
+
+  scene.add(prep(await load("hub_deck.glb")));
+  scene.add(prep(await load("brain_pad_v1.glb")));
+
+  const spots = [
+    { file: "room_coding.glb", rotY: 45, pos: [-6.20, 0, -6.20] },
+    { file: "room_content.glb", rotY: -45, pos: [6.20, 0, -6.20] },
+    { file: "room_research.glb", rotY: 180, pos: [0, 0, 8.77] },
+  ];
+  for (const s of spots) {
+    const room = prep(await load(s.file));
+    room.rotation.y = THREE.MathUtils.degToRad(s.rotY);
+    room.position.set(...s.pos);
+    scene.add(room);
+    const fill = new THREE.PointLight(0xffe6c8, 9, 9, 2);
+    fill.position.set(s.pos[0], 2.6, s.pos[2]);
+    scene.add(fill);
+  }
+
+  const brain = await load("brain_hologram_v1.glb");
+  brain.scale.setScalar(1.425);
+  brain.rotation.y = THREE.MathUtils.degToRad(-90);
+  brain.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(brain);
+  const bc = new THREE.Vector3(); bb.getCenter(bc);
+  brain.position.y += 1.28 - bb.min.y;
+  brain.position.x -= bc.x;
+  brain.position.z -= bc.z;
+  scene.add(brain);
+
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const t0 = performance.now();
+  const loop = (t) => {
+    const el = (t - t0) / 1000;
+    if (!reduced) {
+      const a = Math.sin(el * 0.07) * 0.16;
+      camera.position.set(
+        camBase.x + Math.sin(a) * 6,
+        camBase.y + Math.sin(el * 0.11) * 0.5,
+        camBase.z,
+      );
+      camera.lookAt(0, 0.4, 0.6);
+      brain.rotation.y = THREE.MathUtils.degToRad(-90) + el * 0.05;
+    }
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  } catch (e) {
+    window.__officeErr = String((e && e.stack) || e);
+  }
+};
+if (document.querySelector('[data-view="office"].active')) window.__officeInit();
 </script>
 </main>
 <!-- PART3 -->
