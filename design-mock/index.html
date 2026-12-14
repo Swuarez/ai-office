@@ -127,6 +127,20 @@ svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-wid
 
 /* brain */
 #graph{position:absolute;inset:0;width:100%;height:100%}
+#brain3d{position:absolute;inset:0;width:100%;height:100%}
+.regionpanel{position:absolute;right:16px;top:64px;width:205px;padding:13px 12px;z-index:5}
+.regionpanel h5{font-size:11px;color:var(--faint);font-weight:500;margin-bottom:8px}
+.regionrow{display:flex;align-items:center;gap:9px;width:100%;padding:6px 7px;border-radius:9px;font-size:12.5px;color:var(--muted);text-align:left}
+.regionrow:hover{background:var(--panel2);color:var(--text)}
+.regionrow .dot{width:7px;height:7px;border-radius:50%;flex:none}
+.regionrow .num{margin-left:auto;font-size:11.5px}
+.regionrow.dimmed{opacity:.42}
+.regionrow.dimmed .dot{background:#555!important}
+.bnode{cursor:pointer}
+.bnode .nlbl{fill:#ececf1;font-size:12px;font-family:Inter,sans-serif;opacity:0;transition:opacity .15s;pointer-events:none}
+.bnode:hover .nlbl,.bnode:focus .nlbl{opacity:1}
+.bnode.hub .nlbl{opacity:1;font-weight:500}
+.bnode.dim{opacity:.1}
 .seg.crumb .sep{width:1px;background:var(--line);margin:4px 2px}
 .notepeek{position:absolute;left:16px;bottom:110px;width:290px;padding:16px;z-index:5}
 
@@ -230,7 +244,6 @@ svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-wid
     <button data-tab="brain"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><circle cx="5.5" cy="16.5" r="2.4"/><circle cx="18.5" cy="16.5" r="2.4"/><path d="M10.2 10.6 7 14.6M13.8 10.6 17 14.6M8 16.5h8"/></svg>Brain</button>
     <button data-tab="agents"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="5"/><path d="M12 8V4M12 4h.01M9.5 13.5h.01M14.5 13.5h.01M9 17h6"/></svg>Agents</button>
     <button data-tab="approvals"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Approvals</button>
-    <button data-action="search"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Search<span class="kbd" style="margin-left:auto">⌘K</span></button>
     <button data-tab="customize"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2.2"/><circle cx="10" cy="16" r="2.2"/></svg>Customize</button>
   </nav>
 
@@ -330,17 +343,27 @@ svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-wid
       <button class="iconbtn" data-open-search><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
       <span class="kbd">⌘K</span>
     </div>
+    <canvas id="brain3d"></canvas>
     <svg id="graph" preserveAspectRatio="xMidYMid slice"></svg>
+    <aside class="regionpanel card">
+      <h5>Regions</h5>
+      <button class="regionrow" data-region="frontal"><span class="dot" style="background:var(--sky)"></span>Frontal · facts<span class="num faint">412</span></button>
+      <button class="regionrow" data-region="parietal"><span class="dot" style="background:#ffb84d"></span>Parietal · procedures<span class="num faint">238</span></button>
+      <button class="regionrow" data-region="temporal"><span class="dot" style="background:var(--mint)"></span>Temporal · preferences<span class="num faint">96</span></button>
+      <button class="regionrow" data-region="occipital"><span class="dot" style="background:var(--violet)"></span>Occipital · corrections<span class="num faint">154</span></button>
+      <button class="regionrow" data-region="cerebellum"><span class="dot" style="background:var(--peach)"></span>Cerebellum · Maps<span class="num faint">12</span></button>
+      <p class="faint" style="font-size:11px;line-height:1.5;margin-top:8px">Click a region to dim its lobe. Hub labels always show; others on hover.</p>
+    </aside>
     <aside class="notepeek card">
-      <p class="faint" style="font-size:11px">NOTE · fact · Coding · confidence 0.92</p>
-      <h3>Login tests need timer flush</h3>
-      <p class="muted" style="font-size:12.5px;line-height:1.55">Vitest fake timers must be advanced before asserting redirects, or the login suite flakes under parallel runs. See [[Dev run 2026-12-14]].</p>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+      <p class="faint" id="np-type" style="font-size:11px">NOTE · fact · Coding · confidence 0.92</p>
+      <h3 id="np-title">Login tests need timer flush</h3>
+      <p class="muted" id="np-body" style="font-size:12.5px;line-height:1.55">Vitest fake timers must be advanced before asserting redirects, or the login suite flakes under parallel runs. See [[Dev run 2026-12-14]].</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px" id="np-tags">
         <span class="chip">#auth</span><span class="chip">#testing</span><span class="chip">[[flaky-suite]]</span>
       </div>
-      <p class="faint" style="font-size:11px;margin-top:12px">Filed by Dev · task “Fix flaky login test” · 4 min ago</p>
+      <p class="faint" id="np-filed" style="font-size:11px;margin-top:12px">Filed by Dev · task “Fix flaky login test” · 4 min ago</p>
     </aside>
-    <div class="officestats num">1,518 notes · 3,446 links<br><span class="faint">Librarian last run: 2h ago · 0 merges pending</span></div>
+    <div class="officestats num" style="bottom:118px;right:340px">1,518 notes · 3,446 links<br><span class="faint">Librarian last run: 2h ago · 0 merges pending</span></div>
   </section>
 
   <!-- 4 · AGENTS -->
@@ -510,7 +533,7 @@ function showTab(name){
   navBtns.forEach(b=>b.classList.toggle("active", b.dataset.tab===name));
   askbar.style.display = (name==="customize") ? "none" : "flex";
   if(name==="office" && window.__officeInit) window.__officeInit();
-  if(name==="brain") drawGraph();
+  if(name==="brain" && window.__brainInit) window.__brainInit();
 }
 function openSearch(){
   overlay.classList.add("open");
@@ -519,7 +542,6 @@ function openSearch(){
 }
 function closeSearch(){ overlay.classList.remove("open"); }
 navBtns.forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
-document.querySelector('[data-action="search"]').addEventListener("click", openSearch);
 document.querySelectorAll("[data-open-search]").forEach(el=>el.addEventListener("click", openSearch));
 overlay.addEventListener("click",(e)=>{ if(e.target===overlay) closeSearch(); });
 addEventListener("keydown",(e)=>{
@@ -564,6 +586,24 @@ function drawGraph(){
     const t=document.createElementNS(NS,"text");t.setAttribute("x",h.x+10);t.setAttribute("y",h.y+4);t.setAttribute("fill","#ececf1");t.setAttribute("font-size","13");t.setAttribute("font-family","Inter,sans-serif");t.textContent=h.label;svg.appendChild(t);
   }
 }
+
+/* --- brain note peek (updated by clicking graph nodes in the 3D view) --- */
+const BRAIN_NOTES = [
+  { title: "Login tests need timer flush", meta: "NOTE · fact · Coding · confidence 0.92", body: "Vitest fake timers must be advanced before asserting redirects, or the login suite flakes under parallel runs. See [[Dev run 2026-12-14]].", tags: ["#auth", "#testing", "[[flaky-suite]]"], filed: "Filed by Dev · task “Fix flaky login test” · 4 min ago" },
+  { title: "Deploy checklist", meta: "NOTE · procedure · Coding · confidence 0.88", body: "Run migrations, smoke the webhook endpoint, then flip the flag. Takes ~6 min. See [[Release runbook]].", tags: ["#deploy", "[[runbook]]"], filed: "Filed by Dev · task “Ship billing webhook” · 2h ago" },
+  { title: "Auth architecture", meta: "NOTE · fact · Coding · confidence 0.95", body: "Sessions are cookie-based; refresh rotates on every mutation. Tokens never touch localStorage. See [[Session design]].", tags: ["#auth", "#security"], filed: "Filed by Dev · task “Auth review” · yesterday" },
+  { title: "Vector DB comparison", meta: "NOTE · fact · Research · confidence 0.81", body: "sqlite-vec wins for our scale (<100k notes): zero infra, FTS5 in-process. Revisit if vault passes 1M chunks. See [[Retrieval notes]].", tags: ["#retrieval", "[[sqlite]]"], filed: "Filed by Researcher · task “Compare vector DB options” · 1h ago" },
+  { title: "Launch thread draft", meta: "NOTE · preference · Content · confidence 0.74", body: "Hook first, demo second, changelog third. Keep under 280 chars per post. Working title in [[Launch copy]].", tags: ["#launch", "#social"], filed: "Filed by Creator · task “Draft launch post thread” · 26 min ago" },
+  { title: "Pricing scan 2026", meta: "NOTE · fact · Research · confidence 0.86", body: "Competitors cluster at $20–30/seat. Usage-based add-on is the differentiator. Sources in [[Pricing sources]].", tags: ["#pricing"], filed: "Filed by Researcher · task “Competitor pricing scan” · 3h ago" },
+];
+window.__setBrainNote = (i) => {
+  const n = BRAIN_NOTES[i % BRAIN_NOTES.length];
+  document.getElementById("np-type").textContent = n.meta;
+  document.getElementById("np-title").textContent = n.title;
+  document.getElementById("np-body").textContent = n.body;
+  document.getElementById("np-filed").textContent = n.filed;
+  document.getElementById("np-tags").innerHTML = n.tags.map((t) => `<span class="chip">${t}</span>`).join("");
+};
 
 const initial=new URLSearchParams(location.search).get("tab");
 showTab(initial && document.querySelector(`[data-view="${initial}"]`) ? initial : "office");
@@ -680,7 +720,157 @@ window.__officeInit = async () => {
     window.__officeErr = String((e && e.stack) || e);
   }
 };
+let brainStarted = false;
+const dimmedRegions = new Set();
+window.__brainInit = async () => {
+  if (brainStarted) return;
+  brainStarted = true;
+  try {
+    const canvas = document.getElementById("brain3d");
+    const svg = document.getElementById("graph");
+    const NS = "http://www.w3.org/2000/svg";
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+    camera.position.set(0, 2.35, 4.05);
+    camera.lookAt(0, 2.0, 0);
+    scene.add(new THREE.HemisphereLight(0x8fb4d8, 0x04050a, 0.85));
+    const key = new THREE.DirectionalLight(0xffffff, 1.5);
+    key.position.set(3, 6, 4);
+    scene.add(key);
+
+    const group = new THREE.Group();
+    scene.add(group);
+    const loader = new GLTFLoader();
+    const brain = (await loader.loadAsync("/assets/3d/office/brain_hologram_v1.glb")).scene;
+    brain.scale.setScalar(1.425);
+    brain.rotation.y = THREE.MathUtils.degToRad(-90);
+    brain.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(brain);
+    const bc = new THREE.Vector3(); bb.getCenter(bc);
+    brain.position.y += 1.28 - bb.min.y;
+    brain.position.x -= bc.x;
+    brain.position.z -= bc.z;
+    group.add(brain);
+
+    const REGIONS = {
+      frontal:    { c: [0, 2.15, 0.95],  s: [0.8, 0.45, 0.35],  n: 24, color: "#7cc4f5" },
+      parietal:   { c: [0, 2.62, 0],     s: [0.85, 0.25, 0.8],  n: 18, color: "#ffb84d" },
+      temporal:   { c: [0, 1.72, 0.05],  s: [1.0, 0.35, 0.75],  n: 22, color: "#8ce0bd" },
+      occipital:  { c: [0, 2.0, -0.95],  s: [0.8, 0.45, 0.35],  n: 18, color: "#b18cff" },
+      cerebellum: { c: [0, 1.42, -0.6],  s: [0.45, 0.2, 0.3],   n: 8,  color: "#f7b894" },
+    };
+    const HUB_LABELS = ["Login tests need timer flush", "Deploy checklist", "Auth architecture", "Vector DB comparison", "Pricing scan 2026", "Launch thread draft"];
+    let seed = 7;
+    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const nodes = [];
+    let hubIdx = 0;
+    for (const [name, r] of Object.entries(REGIONS)) {
+      for (let i = 0; i < r.n; i++) {
+        const p = new THREE.Vector3(
+          r.c[0] + (rnd() - 0.5) * 2 * r.s[0],
+          r.c[1] + (rnd() - 0.5) * 2 * r.s[1],
+          r.c[2] + (rnd() - 0.5) * 2 * r.s[2],
+        );
+        const hub = (i === 0 || (name === "temporal" && i === 11)) && hubIdx < HUB_LABELS.length;
+        nodes.push({ p, region: name, color: r.color, hub, label: hub ? HUB_LABELS[hubIdx++] : `note ${nodes.length + 1}`, idx: nodes.length });
+      }
+    }
+    // pathways: edges between near nodes in the same region
+    const edges = [];
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        if (nodes[i].region === nodes[j].region && nodes[i].p.distanceTo(nodes[j].p) < 0.55) edges.push([i, j]);
+      }
+    }
+    const edgeEls = edges.map(() => {
+      const l = document.createElementNS(NS, "line");
+      l.setAttribute("stroke", "rgba(255,255,255,.10)");
+      l.setAttribute("stroke-width", "1");
+      svg.appendChild(l);
+      return l;
+    });
+    for (const n of nodes) {
+      const g = document.createElementNS(NS, "g");
+      g.setAttribute("class", "bnode" + (n.hub ? " hub" : ""));
+      g.setAttribute("tabindex", "0");
+      if (n.hub) {
+        const halo = document.createElementNS(NS, "circle");
+        halo.setAttribute("r", "11");
+        halo.setAttribute("fill", n.color);
+        halo.setAttribute("class", "glowpulse");
+        g.appendChild(halo);
+      }
+      const c = document.createElementNS(NS, "circle");
+      c.setAttribute("r", n.hub ? "4.5" : "2.6");
+      c.setAttribute("fill", n.color);
+      g.appendChild(c);
+      const t = document.createElementNS(NS, "text");
+      t.setAttribute("class", "nlbl");
+      t.setAttribute("x", "9");
+      t.setAttribute("y", "4");
+      t.textContent = n.label;
+      g.appendChild(t);
+      g.addEventListener("click", () => window.__setBrainNote && window.__setBrainNote(n.idx));
+      svg.appendChild(g);
+      n.g = g;
+      n.sx = 0; n.sy = 0;
+    }
+    document.querySelectorAll(".regionrow").forEach((row) => {
+      row.addEventListener("click", () => {
+        const region = row.dataset.region;
+        if (dimmedRegions.has(region)) { dimmedRegions.delete(region); row.classList.remove("dimmed"); }
+        else { dimmedRegions.add(region); row.classList.add("dimmed"); }
+      });
+    });
+
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const resize = () => {
+      const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    };
+    resize();
+    addEventListener("resize", resize);
+
+    const v = new THREE.Vector3();
+    const t0 = performance.now();
+    const frame = (t) => {
+      const el = (t - t0) / 1000;
+      group.rotation.y = reduced ? 0.6 : el * 0.12;
+      group.position.y = reduced ? 0 : Math.sin(el * 0.6) * 0.03;
+      renderer.render(scene, camera);
+      const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+      for (const n of nodes) {
+        v.copy(n.p);
+        group.localToWorld(v);
+        v.project(camera);
+        n.sx = (v.x * 0.5 + 0.5) * w;
+        n.sy = (-v.y * 0.5 + 0.5) * h;
+        n.behind = v.z > 1;
+        n.g.setAttribute("transform", `translate(${n.sx.toFixed(1)} ${n.sy.toFixed(1)})`);
+        n.g.style.opacity = n.behind ? "0.18" : dimmedRegions.has(n.region) ? "0.1" : "1";
+      }
+      edges.forEach(([i, j], k) => {
+        const l = edgeEls[k];
+        l.setAttribute("x1", nodes[i].sx); l.setAttribute("y1", nodes[i].sy);
+        l.setAttribute("x2", nodes[j].sx); l.setAttribute("y2", nodes[j].sy);
+        l.style.opacity = (dimmedRegions.has(nodes[i].region) || nodes[i].behind) ? "0.15" : "1";
+      });
+      if (!reduced) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  } catch (e) {
+    window.__brainErr = String((e && e.stack) || e);
+  }
+};
 if (document.querySelector('[data-view="office"].active')) window.__officeInit();
+if (document.querySelector('[data-view="brain"].active')) window.__brainInit();
 </script>
 </main>
 <!-- PART3 -->
