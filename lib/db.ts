@@ -83,6 +83,27 @@ const MIGRATIONS = [
      skill_id TEXT NOT NULL REFERENCES skills(id),
      PRIMARY KEY (agent_id, skill_id)
    )`,
+  `CREATE TABLE IF NOT EXISTS mcp_servers (
+     id TEXT PRIMARY KEY,
+     name TEXT UNIQUE NOT NULL,
+     transport TEXT NOT NULL,
+     command TEXT,
+     args TEXT NOT NULL DEFAULT '[]',
+     url TEXT,
+     env TEXT NOT NULL DEFAULT '{}',
+     enabled INTEGER NOT NULL DEFAULT 1,
+     tools_cache TEXT,
+     tools_cached_at TEXT,
+     last_error TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS mcp_tool_assignments (
+     agent_id TEXT NOT NULL REFERENCES agents(id),
+     server_id TEXT NOT NULL REFERENCES mcp_servers(id),
+     tool_name TEXT NOT NULL,
+     PRIMARY KEY (agent_id, server_id, tool_name)
+   )`,
 ];
 
 export function openDb(path: string = dbPath()): Db {

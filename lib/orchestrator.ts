@@ -9,13 +9,15 @@ import { listSkillsForAgent } from "./skills";
 import { getSettings } from "./settings";
 import { appendEvent, claimNextTask, getTask, listEvents, requeueStaleTasks, setTaskStatus, type TaskRow } from "./tasks/store";
 import { getTool, M1_TOOLS } from "./tools";
-import type { ToolContext } from "./tools/types";
+import { callAssignedTool, getAgentMcpSpecs } from "./mcp/manager";
+import type { ToolContext, ToolResult } from "./tools/types";
 
 export const MAX_TOOL_CALLS_PER_STEP = 8;
 const STEP_TIMEOUT_MS = 120_000;
 
 export type RunDeps = {
   adapterFor?: (cfg: ProviderConfig) => ProviderAdapter;
+  mcpCall?: (db: Db, agentId: string, namespaced: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<ToolResult>;
 };
 
 const runningTasks = new Set<string>();
@@ -171,7 +173,13 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
     for (const s of equippedSkills) for (const t of s.toolAllowlist) skillAllow.add(t);
     const builtinTools = skillAllow.size ? M1_TOOLS.filter((t) => skillAllow.has(t.name)) : M1_TOOLS;
     const builtinNames = new Set(builtinTools.map((t) => t.name));
-    const toolSpecs = builtinTools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
+    const builtinSpecs = builtinTools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
+    const mcp = await getAgentMcpSpecs(db, agent.id).catch((err) => ({
+      specs: [] as { name: string; description: string; parameters: Record<string, unknown> }[],
+      warnings: [`MCP unavailable: ${err instanceof Error ? err.message : String(err)}`],
+    }));
+    for (const w of mcp.warnings) recordEvent(db, task, "note", { text: w });
+    const toolSpecs = [...builtinSpecs, ...mcp.specs];
     const maxSteps = Math.max(1, settings.maxStepsPerTask);
 
     for (let step = 1; step <= maxSteps; step++) {
@@ -244,8 +252,17 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
         } else {
           const tool = getTool(call.name);
           if (!tool) {
-            content = `unknown tool: ${call.name}`;
-            isError = true;
+            // Not a builtin: route to MCP by namespaced name.
+            const mcpCall = deps?.mcpCall ?? callAssignedTool;
+            try {
+              const r = await mcpCall(db, agent.id, call.name, args, controller.signal);
+              content = r.content;
+              isError = !!r.isError;
+            } catch (err) {
+              if (controller.signal.aborted) throw err;
+              content = `mcp tool ${call.name} failed: ${err instanceof Error ? err.message : String(err)}`;
+              isError = true;
+            }
           } else if (!builtinNames.has(call.name)) {
             content = `tool not available: ${call.name} (filtered by equipped skills)`;
             isError = true;
