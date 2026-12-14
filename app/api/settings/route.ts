@@ -29,20 +29,25 @@ export async function PUT(req: Request) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json({ error: "body must be a JSON object" }, { status: 400 });
   }
+  const patch: Partial<PublicSettings> = {};
   for (const key of ["vaultPath", "workspacePath"] as const) {
     const v = body[key];
-    if (v !== undefined && (typeof v !== "string" || v.trim() === "")) {
-      return NextResponse.json({ error: `${key} must not be empty` }, { status: 400 });
+    if (v !== undefined) {
+      if (typeof v !== "string" || v.trim() === "") {
+        return NextResponse.json({ error: `${key} must not be empty` }, { status: 400 });
+      }
+      patch[key] = v.trim();
     }
   }
   if (body.maxStepsPerTask !== undefined) {
-    if (typeof body.maxStepsPerTask !== "number" || !Number.isFinite(body.maxStepsPerTask) || body.maxStepsPerTask <= 0) {
-      return NextResponse.json({ error: "maxStepsPerTask must be a positive number" }, { status: 400 });
+    if (typeof body.maxStepsPerTask !== "number" || !Number.isInteger(body.maxStepsPerTask) || body.maxStepsPerTask <= 0) {
+      return NextResponse.json({ error: "maxStepsPerTask must be a positive integer" }, { status: 400 });
     }
+    patch.maxStepsPerTask = body.maxStepsPerTask;
   }
   const db = openDb();
   try {
-    setSettings(db, body);
+    setSettings(db, patch);
     return NextResponse.json(payload(db));
   } finally {
     db.close();

@@ -10,6 +10,7 @@ import {
   getProvider,
 } from "../lib/providers/store";
 import { GET as getSettingsRoute, PUT as putSettingsRoute } from "../app/api/settings/route";
+import { POST as postProviderRoute } from "../app/api/providers/route";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -96,5 +97,54 @@ describe("settings routes", () => {
       }));
       expect(res.status).toBe(400);
     }
+  });
+
+  it("PUT rejects fractional maxStepsPerTask and trims stored paths", async () => {
+    tempDbEnv();
+    const frac = await putSettingsRoute(new Request("http://x/api/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ maxStepsPerTask: 2.5 }),
+    }));
+    expect(frac.status).toBe(400);
+
+    const ok = await putSettingsRoute(new Request("http://x/api/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ vaultPath: "  D:\\spaced\\vault  " }),
+    }));
+    expect(ok.status).toBe(200);
+    const json = JSON.parse(await ok.text());
+    expect(json.settings.vaultPath).toBe("D:\\spaced\\vault");
+  });
+});
+
+describe("provider validation polish", () => {
+  function tempDbEnv2() {
+    const p = join(mkdtempSync(join(tmpdir(), "aoff-val-")), "db.sqlite");
+    vi.stubEnv("AI_OFFICE_DB", p);
+    return p;
+  }
+
+  const post = (body: unknown) => postProviderRoute(new Request("http://x/api/providers", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+
+  it("rejects whitespace name/model with 400", async () => {
+    tempDbEnv2();
+    expect((await post({ name: "   ", kind: "anthropic", defaultModel: "m" })).status).toBe(400);
+    expect((await post({ name: "ok", kind: "anthropic", defaultModel: "  " })).status).toBe(400);
+  });
+
+  it("trims name/model and stores empty baseURL as null", async () => {
+    tempDbEnv2();
+    const res = await post({ name: "  spaced  ", kind: "anthropic", baseURL: "", defaultModel: "  claude-x  " });
+    expect(res.status).toBe(201);
+    const json = await res.json();
+    expect(json.name).toBe("spaced");
+    expect(json.defaultModel).toBe("claude-x");
+    expect(json.baseURL).toBeNull();
   });
 });
