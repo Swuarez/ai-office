@@ -125,7 +125,7 @@ export default function AppShell() {
         onCustomize={() => go("customize")}
       />
       <main className="stage">
-        {view === "office" && <OfficeView />}
+        {view === "office" && <OfficeView onOpenRoom={(slug) => go("rooms", { room: slug })} />}
         {view === "rooms" && <RoomsView roomSlug={roomParam} taskId={taskParam} />}
         {view === "brain" && <BrainView />}
         {view === "agents" && <AgentsView />}
