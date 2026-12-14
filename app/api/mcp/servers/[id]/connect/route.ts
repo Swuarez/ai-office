@@ -13,9 +13,8 @@ export async function POST(_req: Request, { params }: Ctx) {
     const tools = await connectAndCache(db, id);
     return NextResponse.json({ tools });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : String(err) },
-      { status: 502 },
-    );
+    const message = err instanceof Error ? err.message : String(err);
+    const status = /disabled/.test(message) ? 409 : 502;
+    return NextResponse.json({ error: message }, { status });
   }
 }

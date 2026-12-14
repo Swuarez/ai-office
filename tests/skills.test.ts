@@ -71,8 +71,7 @@ describe("skill wiring in orchestrator", () => {
     db.close();
   });
 
-  it("non-empty allowlist filters builtins; filtered-out tool call errors but run continues", async () => {
-    const { db, agent } = setup();
+  it("non-empty allowlist filters builtins; filtered-out tool call errors but run continues", async () => {    const { db, agent } = setup();
     const s = createSkill(db, { name: "Reader only", description: "", prompt: "P", toolAllowlist: ["file_read"] });
     setAgentSkills(db, agent.id, [s.id]);
     const t = createTask(db, { roomId: agent.roomId, title: "sneaky fetch", agentId: agent.id });
@@ -87,6 +86,24 @@ describe("skill wiring in orchestrator", () => {
     expect((result.content as any).isError).toBe(true);
     expect((result.content as any).content).toMatch(/not available/);
     expect(getTask(db, t.id)?.status).toBe("done");
+    db.close();
+  });
+
+  it("skill defaultModel applies when agent has no model override", async () => {
+    const { db, agent } = setup();
+    const s = createSkill(db, { name: "Fast model", description: "", prompt: "P", defaultModel: "skill-model-1" });
+    setAgentSkills(db, agent.id, [s.id]);
+    const t = createTask(db, { roomId: agent.roomId, title: "model check", agentId: agent.id });
+    let seenModel: string | undefined;
+    const adapter: ProviderAdapter = {
+      async *streamChat(cfg) {
+        seenModel = cfg.model;
+        yield { type: "text", delta: "done" };
+      },
+      async listModels() { return []; },
+    };
+    await runTask(db, t.id, { adapterFor: () => adapter });
+    expect(seenModel).toBe("skill-model-1");
     db.close();
   });
 });

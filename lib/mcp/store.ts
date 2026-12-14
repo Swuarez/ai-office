@@ -82,8 +82,15 @@ export function createMcpServer(db: Db, input: CreateMcpServerInput): McpServerR
   if (input.transport === "stdio" && !input.command?.trim()) {
     throw new Error("stdio transport requires a command");
   }
-  if (input.transport === "http" && !input.url?.trim()) {
-    throw new Error("http transport requires a url");
+  if (input.transport === "http") {
+    if (!input.url?.trim()) {
+      throw new Error("http transport requires a url");
+    }
+    try {
+      new URL(input.url);
+    } catch {
+      throw new Error(`invalid url: ${input.url}`);
+    }
   }
   const now = new Date().toISOString();
   const id = randomUUID();
@@ -150,7 +157,12 @@ export type McpAssignment = { serverId: string; serverName: string; toolName: st
 export function setAgentMcpTools(db: Db, agentId: string, list: { serverId: string; toolName: string }[]): McpAssignment[] {
   if (!getAgent(db, agentId)) throw new Error(`unknown agent: ${agentId}`);
   for (const a of list) {
-    if (!getMcpServer(db, a.serverId)) throw new Error(`unknown mcp server: ${a.serverId}`);
+    if (!a.toolName?.trim()) throw new Error("toolName must not be empty");
+    const server = getMcpServer(db, a.serverId);
+    if (!server) throw new Error(`unknown mcp server: ${a.serverId}`);
+    if (server.toolsCache && !server.toolsCache.some((t) => t.name === a.toolName)) {
+      throw new Error(`unknown tool ${a.toolName} for server ${server.name} (connect first)`);
+    }
   }
   const seen = new Set<string>();
   const unique = list.filter((a) => {

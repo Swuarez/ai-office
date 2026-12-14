@@ -16,12 +16,17 @@ export async function PUT(req: Request, { params }: Ctx) {
   if (!Array.isArray(body?.tools)) {
     return NextResponse.json({ error: "tools must be an array" }, { status: 400 });
   }
-  const list = body.tools.filter(
-    (t: unknown): t is { serverId: string; toolName: string } =>
-      !!t && typeof t === "object" &&
-      typeof (t as any).serverId === "string" &&
-      typeof (t as any).toolName === "string",
+  const malformed = body.tools.some(
+    (t: unknown) =>
+      !t || typeof t !== "object" ||
+      typeof (t as any).serverId !== "string" ||
+      typeof (t as any).toolName !== "string" ||
+      !(t as any).toolName.trim(),
   );
+  if (malformed) {
+    return NextResponse.json({ error: "each tool needs serverId and toolName strings" }, { status: 400 });
+  }
+  const list = body.tools as { serverId: string; toolName: string }[];
   const db = getDb();
   if (!getAgent(db, id)) return NextResponse.json({ error: "agent not found" }, { status: 404 });
   try {

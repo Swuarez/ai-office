@@ -9,7 +9,7 @@ import { listSkillsForAgent } from "./skills";
 import { getSettings } from "./settings";
 import { appendEvent, claimNextTask, getTask, listEvents, requeueStaleTasks, setTaskStatus, type TaskRow } from "./tasks/store";
 import { getTool, M1_TOOLS } from "./tools";
-import { callAssignedTool, getAgentMcpSpecs } from "./mcp/manager";
+import { callAssignedTool, encodeToolName, getAgentMcpSpecs } from "./mcp/manager";
 import type { ToolContext, ToolResult } from "./tools/types";
 
 export const MAX_TOOL_CALLS_PER_STEP = 8;
@@ -149,6 +149,11 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
       finalize("failed", { error: "No provider configured — add one in Settings." });
       return;
     }
+    // Skill defaultModel precedence: agent.model > first equipped skill's > provider default (already in cfg).
+    if (!agent.model) {
+      const withModel = listSkillsForAgent(db, agent.id).find((s) => s.defaultModel);
+      if (withModel?.defaultModel) cfg.model = withModel.defaultModel;
+    }
 
     setTaskStatus(db, taskId, "working");
     recordEvent(db, task, "status", { status: "working" });
@@ -174,12 +179,19 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
     const builtinTools = skillAllow.size ? M1_TOOLS.filter((t) => skillAllow.has(t.name)) : M1_TOOLS;
     const builtinNames = new Set(builtinTools.map((t) => t.name));
     const builtinSpecs = builtinTools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
-    const mcp = await getAgentMcpSpecs(db, agent.id).catch((err) => ({
+    const mcp = await getAgentMcpSpecs(db, agent.id, { signal: controller.signal }).catch((err) => ({
       specs: [] as { name: string; description: string; parameters: Record<string, unknown> }[],
       warnings: [`MCP unavailable: ${err instanceof Error ? err.message : String(err)}`],
     }));
     for (const w of mcp.warnings) recordEvent(db, task, "note", { text: w });
-    const toolSpecs = [...builtinSpecs, ...mcp.specs];
+    // Providers reject "." in tool names: send encoded names, decode on return.
+    const mcpNameMap = new Map<string, string>();
+    const encodedMcpSpecs = mcp.specs.map((s) => {
+      const enc = encodeToolName(s.name);
+      mcpNameMap.set(enc, s.name);
+      return { ...s, name: enc };
+    });
+    const toolSpecs = [...builtinSpecs, ...encodedMcpSpecs];
     const maxSteps = Math.max(1, settings.maxStepsPerTask);
 
     for (let step = 1; step <= maxSteps; step++) {
@@ -232,6 +244,7 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
       messages.push({ role: "assistant", content: text, toolCalls });
       for (let i = 0; i < toolCalls.length; i++) {
         const call = toolCalls[i];
+        const decodedName = mcpNameMap.get(call.name) ?? call.name;
         let args: Record<string, unknown> = {};
         let argsError: string | undefined;
         try {
@@ -239,7 +252,7 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
         } catch {
           argsError = "invalid tool arguments JSON";
         }
-        recordEvent(db, task, "tool_call", { id: call.id, name: call.name, arguments: args });
+        recordEvent(db, task, "tool_call", { id: call.id, name: decodedName, arguments: args });
 
         let content: string;
         let isError = false;
@@ -250,21 +263,21 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
           content = `too many tool calls in one step (max ${MAX_TOOL_CALLS_PER_STEP})`;
           isError = true;
         } else {
-          const tool = getTool(call.name);
+          const tool = getTool(decodedName);
           if (!tool) {
-            // Not a builtin: route to MCP by namespaced name.
+            // Not a builtin: route to MCP by decoded namespaced name.
             const mcpCall = deps?.mcpCall ?? callAssignedTool;
             try {
-              const r = await mcpCall(db, agent.id, call.name, args, controller.signal);
+              const r = await mcpCall(db, agent.id, decodedName, args, controller.signal);
               content = r.content;
               isError = !!r.isError;
             } catch (err) {
               if (controller.signal.aborted) throw err;
-              content = `mcp tool ${call.name} failed: ${err instanceof Error ? err.message : String(err)}`;
+              content = `mcp tool ${decodedName} failed: ${err instanceof Error ? err.message : String(err)}`;
               isError = true;
             }
-          } else if (!builtinNames.has(call.name)) {
-            content = `tool not available: ${call.name} (filtered by equipped skills)`;
+          } else if (!builtinNames.has(decodedName)) {
+            content = `tool not available: ${decodedName} (filtered by equipped skills)`;
             isError = true;
           } else {
             const ctx: ToolContext = {
@@ -280,12 +293,12 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
               isError = !!result.isError;
             } catch (err) {
               if (controller.signal.aborted) throw err;
-              content = `tool ${call.name} failed: ${err instanceof Error ? err.message : String(err)}`;
+              content = `tool ${decodedName} failed: ${err instanceof Error ? err.message : String(err)}`;
               isError = true;
             }
           }
         }
-        recordEvent(db, task, "tool_result", { id: call.id, name: call.name, content, isError });
+        recordEvent(db, task, "tool_result", { id: call.id, name: decodedName, content, isError });
         const FEED_CAP = 32000;
         const fed = content.length > FEED_CAP ? content.slice(0, FEED_CAP) + "\n[truncated for model context]" : content;
         messages.push({ role: "tool", content: fed, toolResultId: call.id, isError });

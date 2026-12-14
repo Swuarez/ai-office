@@ -13,64 +13,109 @@ import {
   type McpServerRow,
 } from "./store";
 
-const CONNECT_TIMEOUT_MS = 10_000;
+const DEFAULT_TIMEOUT_MS = 10_000;
 
 type AnyTransport = Parameters<Client["connect"]>[0];
 
 const clients = new Map<string, Client>();
+const connecting = new Map<string, Promise<Client>>();
 
-function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
-  return Promise.race([
-    p,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms),
-    ),
-  ]);
+async function raceTimeout<T>(p: Promise<T>, ms: number, label: string, signal?: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject((signal as AbortSignal | undefined)?.reason ?? new Error("aborted"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    p.then(
+      (v) => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); resolve(v); },
+      (e) => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); reject(e); },
+    );
+  });
 }
 
 function buildTransport(server: McpServerRow): AnyTransport {
   if (server.transport === "stdio") {
-    const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(process.env)) {
-      if (v !== undefined) env[k] = v;
-    }
-    Object.assign(env, server.env);
+    // Only the server's configured env; the SDK merges its safe-default
+    // whitelist (PATH etc.) — never hand subprocesses our full env (API keys!).
     return new StdioClientTransport({
       command: server.command ?? "",
       args: server.args,
-      env,
+      env: server.env,
     }) as AnyTransport;
   }
   return new StreamableHTTPClientTransport(new URL(server.url ?? "")) as AnyTransport;
 }
 
-async function getClient(db: Db, server: McpServerRow): Promise<Client> {
+async function ensureClient(
+  server: McpServerRow,
+  transportOverride?: AnyTransport,
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<Client> {
   const existing = clients.get(server.id);
   if (existing) return existing;
-  const client = new Client({ name: "ai-office", version: "1.0.0" });
+  const inFlight = connecting.get(server.id);
+  if (inFlight) return inFlight;
+  let promise: Promise<Client> | undefined;
+  const run = async (): Promise<Client> => {
+    const client = new Client({ name: "ai-office", version: "1.0.0" });
+    try {
+      await raceTimeout(
+        client.connect(transportOverride ?? buildTransport(server)),
+        timeoutMs,
+        `connect to ${server.name}`,
+        signal,
+      );
+    } catch (err) {
+      await client.close().catch(() => {});
+      throw err;
+    }
+    // Respect a disconnect that happened while connecting.
+    if (connecting.get(server.id) === promise) {
+      clients.set(server.id, client);
+    } else {
+      await client.close().catch(() => {});
+    }
+    return client;
+  };
+  promise = run();
+  connecting.set(server.id, promise);
   try {
-    await withTimeout(client.connect(buildTransport(server)), CONNECT_TIMEOUT_MS, `connect to ${server.name}`);
-  } catch (err) {
-    clients.delete(server.id);
-    throw err;
+    return await promise;
+  } finally {
+    if (connecting.get(server.id) === promise) connecting.delete(server.id);
   }
-  clients.set(server.id, client);
-  return client;
 }
 
 export async function disconnectServer(serverId: string): Promise<void> {
+  connecting.delete(serverId);
   const client = clients.get(serverId);
-  if (!client) return;
   clients.delete(serverId);
-  try {
-    await client.close();
-  } catch {
-    // already gone
+  if (client) {
+    try {
+      await client.close();
+    } catch {
+      // already gone
+    }
   }
 }
 
-function toSpecs(serverName: string, tools: CachedTool[]): ToolSpec[] {
-  return tools.map((t) => ({
+/**
+ * Encode a namespaced tool name (`server.tool`) for providers that only
+ * allow [A-Za-z0-9_-] in tool names (Anthropic/OpenAI). Reversible via a
+ * per-run map in the orchestrator: `_`→`__`, `.`→`_d`, other→`_x`, joined by `_`.
+ */
+export function encodeToolName(namespaced: string): string {
+  const enc = (s: string) =>
+    s.replace(/_/g, "__").replace(/\./g, "_d").replace(/[^A-Za-z0-9_-]/g, "_x");
+  const dot = namespaced.indexOf(".");
+  if (dot < 0) return enc(namespaced);
+  return `${enc(namespaced.slice(0, dot))}_${enc(namespaced.slice(dot + 1))}`;
+}
+
+function toSpecs(serverName: string, tools: CachedTool[]): ToolSpec[] {  return tools.map((t) => ({
     name: `${serverName}.${t.name}`,
     description: t.description ?? "",
     parameters: (t.inputSchema as Record<string, unknown> | undefined) ?? { type: "object", properties: {} },
@@ -86,17 +131,15 @@ export async function connectAndCache(
   db: Db,
   serverId: string,
   transportOverride?: AnyTransport,
+  opts?: { signal?: AbortSignal; timeoutMs?: number },
 ): Promise<ToolSpec[]> {
   const server = getMcpServer(db, serverId);
   if (!server) throw new Error(`unknown mcp server: ${serverId}`);
+  if (!server.enabled) throw new Error(`mcp server disabled: ${server.name}`);
+  const timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   try {
-    let client = clients.get(serverId);
-    if (!client) {
-      client = new Client({ name: "ai-office", version: "1.0.0" });
-      await withTimeout(client.connect(transportOverride ?? buildTransport(server)), CONNECT_TIMEOUT_MS, `connect to ${server.name}`);
-      clients.set(serverId, client);
-    }
-    const { tools } = await withTimeout(client.listTools(), CONNECT_TIMEOUT_MS, `list tools from ${server.name}`);
+    const client = await ensureClient(server, transportOverride, opts?.signal, timeoutMs);
+    const { tools } = await raceTimeout(client.listTools(), timeoutMs, `list tools from ${server.name}`, opts?.signal);
     const cached: CachedTool[] = tools.map((t) => ({
       name: t.name,
       description: t.description,
@@ -105,9 +148,8 @@ export async function connectAndCache(
     cacheServerTools(db, serverId, cached);
     return toSpecs(server.name, cached);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    recordServerError(db, serverId, message);
-    clients.delete(serverId);
+    recordServerError(db, serverId, err instanceof Error ? err.message : String(err));
+    await disconnectServer(serverId);
     throw err;
   }
 }
@@ -115,9 +157,12 @@ export async function connectAndCache(
 export type AgentSpecsResult = { specs: ToolSpec[]; warnings: string[] };
 
 /** Assigned MCP tool specs for an agent, served from DB cache when present. */
-export async function getAgentMcpSpecs(db: Db, agentId: string): Promise<AgentSpecsResult> {
+export async function getAgentMcpSpecs(
+  db: Db,
+  agentId: string,
+  opts?: { signal?: AbortSignal; timeoutMs?: number },
+): Promise<AgentSpecsResult> {
   const assignments = getAgentMcpTools(db, agentId);
-  const specs: ToolSpec[] = [];
   const warnings: string[] = [];
   const byServer = new Map<string, string[]>();
   for (const a of assignments) {
@@ -125,27 +170,29 @@ export async function getAgentMcpSpecs(db: Db, agentId: string): Promise<AgentSp
     list.push(a.toolName);
     byServer.set(a.serverId, list);
   }
-  for (const [serverId, toolNames] of byServer) {
-    const server = getMcpServer(db, serverId);
-    if (!server) continue;
-    if (!server.enabled) {
-      warnings.push(`MCP server ${server.name} unavailable: disabled`);
-      continue;
-    }
-    let tools = server.toolsCache;
-    if (!tools) {
-      try {
-        await connectAndCache(db, serverId);
-        tools = getMcpServer(db, serverId)?.toolsCache ?? [];
-      } catch (err) {
-        warnings.push(`MCP server ${server.name} unavailable: ${err instanceof Error ? err.message : String(err)}`);
-        continue;
+  const perServer = await Promise.all(
+    [...byServer.entries()].map(async ([serverId, toolNames]): Promise<ToolSpec[]> => {
+      const server = getMcpServer(db, serverId);
+      if (!server) return [];
+      if (!server.enabled) {
+        warnings.push(`MCP server ${server.name} unavailable: disabled`);
+        return [];
       }
-    }
-    const wanted = new Set(toolNames);
-    specs.push(...toSpecs(server.name, (tools ?? []).filter((t) => wanted.has(t.name))));
-  }
-  return { specs, warnings };
+      let tools = server.toolsCache;
+      if (!tools) {
+        try {
+          await connectAndCache(db, serverId, undefined, opts);
+          tools = getMcpServer(db, serverId)?.toolsCache ?? [];
+        } catch (err) {
+          warnings.push(`MCP server ${server.name} unavailable: ${err instanceof Error ? err.message : String(err)}`);
+          return [];
+        }
+      }
+      const wanted = new Set(toolNames);
+      return toSpecs(server.name, (tools ?? []).filter((t) => wanted.has(t.name)));
+    }),
+  );
+  return { specs: perServer.flat(), warnings };
 }
 
 /** Call an assigned MCP tool by namespaced name (`server.tool`, split on first dot). */
@@ -173,16 +220,27 @@ export async function callAssignedTool(
     return { content: `mcp server disabled: ${serverName}`, isError: true };
   }
   try {
-    const client = await getClient(db, server);
-    const call = client.callTool({ name: toolName, arguments: args }, { signal });
-    const result = await withTimeout(call, CONNECT_TIMEOUT_MS, `call ${namespaced}`);
+    const client = await ensureClient(server, undefined, signal);
+    const result = await raceTimeout(
+      client.callTool({ name: toolName, arguments: args }),
+      DEFAULT_TIMEOUT_MS,
+      `call ${namespaced}`,
+      signal,
+    );
     const parts: string[] = [];
     for (const item of result.content ?? []) {
       if (item.type === "text") parts.push(item.text);
+      else if (item.type === "image") parts.push("[image content omitted]");
+      else if (item.type === "resource") parts.push(`[resource: ${(item as { resource?: { name?: string } }).resource?.name ?? "unnamed"}]`);
       else parts.push(JSON.stringify(item));
     }
+    const structured = (result as { structuredContent?: unknown }).structuredContent;
+    if (structured !== undefined) parts.push(JSON.stringify(structured));
     return { content: parts.join("\n"), isError: !!result.isError };
   } catch (err) {
+    // Evict the (possibly dead/hung) client so the next call reconnects,
+    // and make sure its transport/process is actually closed.
+    await disconnectServer(server.id);
     return {
       content: `mcp tool ${namespaced} failed: ${err instanceof Error ? err.message : String(err)}`,
       isError: true,

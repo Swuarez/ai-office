@@ -51,8 +51,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
     }
   }
   if (body.providerId !== undefined) {
-    if (body.providerId !== null && typeof body.providerId !== "string") {
-      return NextResponse.json({ error: "providerId must be a string" }, { status: 400 });
+    if (body.providerId !== null && (typeof body.providerId !== "string" || body.providerId.trim() === "")) {
+      return NextResponse.json({ error: "providerId must be a non-empty string or null" }, { status: 400 });
     }
     patch.providerId = body.providerId;
   }

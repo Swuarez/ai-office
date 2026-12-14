@@ -35,6 +35,14 @@ export async function POST(req: Request) {
       ? db.prepare("SELECT * FROM rooms WHERE id = ?").get(body.roomId) as any
       : undefined;
   if (!room) return NextResponse.json({ error: "unknown room" }, { status: 400 });
+  if (body.providerId !== undefined && body.providerId !== null && typeof body.providerId !== "string") {
+    return NextResponse.json({ error: "providerId must be a string" }, { status: 400 });
+  }
+  for (const key of ["role", "systemPrompt", "model"] as const) {
+    if (body[key] !== undefined && body[key] !== null && typeof body[key] !== "string") {
+      return NextResponse.json({ error: `${key} must be a string` }, { status: 400 });
+    }
+  }
   if (body.providerId) {
     if (!getProvider(db, body.providerId)) {
       return NextResponse.json({ error: "unknown provider" }, { status: 400 });

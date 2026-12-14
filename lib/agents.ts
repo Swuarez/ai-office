@@ -137,6 +137,8 @@ export function deleteAgent(db: Db, id: string): "deleted" | "notfound" | "busy"
   if (active.n > 0) return "busy";
   const tx = db.transaction(() => {
     db.prepare("UPDATE tasks SET assigned_agent_id = NULL WHERE assigned_agent_id = ?").run(id);
+    db.prepare("DELETE FROM agent_skills WHERE agent_id = ?").run(id);
+    db.prepare("DELETE FROM mcp_tool_assignments WHERE agent_id = ?").run(id);
     db.prepare("DELETE FROM agents WHERE id = ?").run(id);
   });
   tx();

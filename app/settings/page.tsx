@@ -64,6 +64,9 @@ export default function SettingsPage() {
   const [selectedMcpTools, setSelectedMcpTools] = useState<McpAssignment[]>([]);
   const [m2Error, setM2Error] = useState<string | null>(null);
   const [newSkill, setNewSkill] = useState({ name: "", description: "", prompt: "", toolAllowlist: [] as string[], defaultModel: "" });
+  const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
+  const [roomsList, setRoomsList] = useState<{ id: string; slug: string; name: string }[]>([]);
+  const [newAgent, setNewAgent] = useState({ roomSlug: "coding", name: "", role: "", color: PALETTE[1], systemPrompt: "" });
   const [newMcp, setNewMcp] = useState({ name: "", transport: "stdio", command: "", args: "", url: "", envText: "" });
   const [connectState, setConnectState] = useState<Record<string, string>>({});
 
@@ -73,6 +76,7 @@ export default function SettingsPage() {
     ]);
     if (roomsRes.ok) {
       const data = await roomsRes.json();
+      setRoomsList(data.rooms.map((r: any) => ({ id: r.id, slug: r.slug, name: r.name })));
       const flat: (AgentFull & { roomSlug: string })[] = [];
       for (const room of data.rooms) {
         for (const a of room.agents) {
@@ -136,20 +140,60 @@ export default function SettingsPage() {
   async function addSkill(e: React.FormEvent) {
     e.preventDefault();
     setM2Error(null);
-    const res = await fetch("/api/skills", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        name: newSkill.name, description: newSkill.description || null,
-        prompt: newSkill.prompt || null, toolAllowlist: newSkill.toolAllowlist,
-        defaultModel: newSkill.defaultModel || null,
-      }),
-    });
-    if (!res.ok) { setM2Error((await res.json()).error ?? "skill create failed"); return; }
+    if (editingSkillId) {
+      const res = await fetch(`/api/skills/${editingSkillId}`, {
+        method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: newSkill.name, description: newSkill.description || null,
+          prompt: newSkill.prompt || null, toolAllowlist: newSkill.toolAllowlist,
+          defaultModel: newSkill.defaultModel || null,
+        }),
+      });
+      if (!res.ok) { setM2Error((await res.json()).error ?? "skill save failed"); return; }
+      setEditingSkillId(null);
+    } else {
+      const res = await fetch("/api/skills", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: newSkill.name, description: newSkill.description || null,
+          prompt: newSkill.prompt || null, toolAllowlist: newSkill.toolAllowlist,
+          defaultModel: newSkill.defaultModel || null,
+        }),
+      });
+      if (!res.ok) { setM2Error((await res.json()).error ?? "skill create failed"); return; }
+    }
     setNewSkill({ name: "", description: "", prompt: "", toolAllowlist: [], defaultModel: "" });
     await loadM2();
   }
 
+  function editSkill(s: Skill) {
+    setEditingSkillId(s.id);
+    setNewSkill({
+      name: s.name, description: s.description ?? "", prompt: s.prompt ?? "",
+      toolAllowlist: s.toolAllowlist, defaultModel: s.defaultModel ?? "",
+    });
+  }
+
+  async function createAgentFn(e: React.FormEvent) {
+    e.preventDefault();
+    setM2Error(null);
+    const res = await fetch("/api/agents", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        roomSlug: newAgent.roomSlug, name: newAgent.name,
+        role: newAgent.role || null, color: newAgent.color,
+        systemPrompt: newAgent.systemPrompt || null,
+      }),
+    });
+    if (!res.ok) { setM2Error((await res.json()).error ?? "agent create failed"); return; }
+    const created = await res.json();
+    setNewAgent({ roomSlug: "coding", name: "", role: "", color: PALETTE[1], systemPrompt: "" });
+    await loadM2();
+    await selectAgent(created.id);
+  }
+
   async function deleteSkillById(id: string) {
+    if (!window.confirm("Delete this skill? Agents equipping it will lose it.")) return;
     const res = await fetch(`/api/skills/${id}`, { method: "DELETE" });
     if (!res.ok) { setM2Error((await res.json()).error ?? "delete failed"); return; }
     await loadM2();
@@ -168,7 +212,7 @@ export default function SettingsPage() {
       body: JSON.stringify({
         name: newMcp.name, transport: newMcp.transport,
         command: newMcp.transport === "stdio" ? newMcp.command : null,
-        args: newMcp.transport === "stdio" ? newMcp.args.split(/\s+/).filter(Boolean) : [],
+        args: newMcp.transport === "stdio" ? newMcp.args.split("\n").map((l) => l.trim()).filter(Boolean) : [],
         url: newMcp.transport === "http" ? newMcp.url : null,
         env,
       }),
@@ -190,15 +234,17 @@ export default function SettingsPage() {
   }
 
   async function toggleMcp(id: string, enabled: boolean) {
-    await fetch(`/api/mcp/servers/${id}/toggle`, {
+    const res = await fetch(`/api/mcp/servers/${id}/toggle`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ enabled }),
     });
+    if (!res.ok) { setM2Error((await res.json()).error ?? "toggle failed"); return; }
     await loadM2();
   }
 
   async function deleteMcp(id: string) {
-    await fetch(`/api/mcp/servers/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/mcp/servers/${id}`, { method: "DELETE" });
+    if (!res.ok) { setM2Error((await res.json()).error ?? "delete failed"); return; }
     await loadM2();
   }
 
@@ -390,6 +436,40 @@ export default function SettingsPage() {
 
       <section>
         <h2 className="text-lg font-medium mb-3">Agents</h2>
+        <form onSubmit={createAgentFn} className="mb-4 space-y-3 rounded border border-neutral-800 p-4">
+          <h3 className="font-medium">New agent</h3>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls} htmlFor="naroom">Room</label>
+              <select id="naroom" className={inputCls} value={newAgent.roomSlug}
+                onChange={(e) => setNewAgent({ ...newAgent, roomSlug: e.target.value })}>
+                {roomsList.map((r) => <option key={r.slug} value={r.slug}>{r.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="naname">Name</label>
+              <input id="naname" className={inputCls} required value={newAgent.name}
+                onChange={(e) => setNewAgent({ ...newAgent, name: e.target.value })} />
+            </div>
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="narole">Role (optional)</label>
+            <input id="narole" className={inputCls} value={newAgent.role}
+              onChange={(e) => setNewAgent({ ...newAgent, role: e.target.value })} />
+          </div>
+          <div>
+            <span className={labelCls}>Avatar color</span>
+            <div className="flex gap-2">
+              {PALETTE.map((c) => (
+                <button key={c} type="button" aria-label={`color ${c}`}
+                  onClick={() => setNewAgent({ ...newAgent, color: c })}
+                  className={`h-8 w-8 rounded-full border-2 ${newAgent.color === c ? "border-white" : "border-transparent"}`}
+                  style={{ backgroundColor: c }} />
+              ))}
+            </div>
+          </div>
+          <button type="submit" className="rounded bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500">Add agent</button>
+        </form>
         {agents.length === 0 ? (
           <p className="text-sm text-neutral-400">No agents yet.</p>
         ) : (
@@ -528,14 +608,16 @@ export default function SettingsPage() {
                   <span className="text-xs text-neutral-400"> · {s.toolAllowlist.length ? s.toolAllowlist.join(", ") : "all built-in tools"}</span>
                   {s.description && <p className="text-xs text-neutral-500">{s.description}</p>}
                 </div>
+                <button type="button" onClick={() => editSkill(s)}
+                  className="ml-auto rounded bg-neutral-800 px-3 py-1 text-xs hover:bg-neutral-700">Edit</button>
                 <button type="button" onClick={() => void deleteSkillById(s.id)}
-                  className="ml-auto rounded bg-neutral-800 px-3 py-1 text-xs hover:bg-neutral-700">Delete</button>
+                  className="rounded bg-neutral-800 px-3 py-1 text-xs hover:bg-neutral-700">Delete</button>
               </li>
             ))}
           </ul>
         )}
         <form onSubmit={addSkill} className="mt-4 space-y-4 rounded border border-neutral-800 p-4">
-          <h3 className="font-medium">New skill</h3>
+          <h3 className="font-medium">{editingSkillId ? "Edit skill" : "New skill"}</h3>
           <div>
             <label className={labelCls} htmlFor="skname">Name</label>
             <input id="skname" className={inputCls} required value={newSkill.name}
@@ -568,7 +650,13 @@ export default function SettingsPage() {
               ))}
             </div>
           </div>
-          <button type="submit" className="rounded bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500">Add skill</button>
+          <button type="submit" className="rounded bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500">
+            {editingSkillId ? "Save skill" : "Add skill"}
+          </button>
+          {editingSkillId && (
+            <button type="button" onClick={() => { setEditingSkillId(null); setNewSkill({ name: "", description: "", prompt: "", toolAllowlist: [], defaultModel: "" }); }}
+              className="ml-2 rounded bg-neutral-800 px-4 py-2 text-sm hover:bg-neutral-700">Cancel edit</button>
+          )}
         </form>
       </section>
 
@@ -630,8 +718,9 @@ export default function SettingsPage() {
                   onChange={(e) => setNewMcp({ ...newMcp, command: e.target.value })} />
               </div>
               <div>
-                <label className={labelCls} htmlFor="margs">Arguments (space-separated)</label>
-                <input id="margs" className={inputCls} value={newMcp.args} placeholder="-y @modelcontextprotocol/server-filesystem D:\\AI APP\\workspace"
+                <label className={labelCls} htmlFor="margs">Arguments (one per line — paths with spaces stay intact)</label>
+                <textarea id="margs" className={inputCls} rows={3} value={newMcp.args}
+                  placeholder={"-y\n@modelcontextprotocol/server-filesystem\nD:\\AI APP\\workspace"}
                   onChange={(e) => setNewMcp({ ...newMcp, args: e.target.value })} />
               </div>
             </>

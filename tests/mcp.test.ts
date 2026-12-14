@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { InMemoryTransport } from "@modelcontextprotocol/client";
 import * as z from "zod/v4";
@@ -110,8 +111,7 @@ function fakeAdapter(script: StreamEvent[][]) {
   return { adapter, calls };
 }
 
-describe("orchestrator MCP routing", () => {
-  it("offers assigned MCP tools and routes calls to deps.mcpCall", async () => {
+describe("orchestrator MCP routing", () => {  it("offers assigned MCP tools and routes calls to deps.mcpCall", async () => {
     const db = openDb(":memory:");
     createProvider(db, { name: "fake", kind: "anthropic", defaultModel: "m" });
     const room = getRoomBySlug(db, "coding")!;
@@ -124,7 +124,7 @@ describe("orchestrator MCP routing", () => {
 
     const t = createTask(db, { roomId: room.id, title: "echo please", agentId: agent.id });
     const fake = fakeAdapter([
-      [{ type: "tool_call", id: "c1", name: "echo-srv.echo", arguments: '{"text":"hello"}' }],
+      [{ type: "tool_call", id: "c1", name: "echo-srv_echo", arguments: '{"text":"hello"}' }],
       [{ type: "text", delta: "done" }],
     ]);
     const mcpCalls: string[] = [];
@@ -135,7 +135,10 @@ describe("orchestrator MCP routing", () => {
         return { content: "echo:hello" };
       },
     });
-    expect(fake.calls[0].tools?.map((s) => s.name)).toContain("echo-srv.echo");
+    // Provider-facing spec name is encoded (no dot — providers reject dots)
+    expect(fake.calls[0].tools?.map((s) => s.name)).toContain("echo-srv_echo");
+    expect(fake.calls[0].tools?.every((s) => !s.name.includes("."))).toBe(true);
+    // Routing decodes back to the namespaced name
     expect(mcpCalls).toHaveLength(1);
     expect(mcpCalls[0]).toContain("echo-srv.echo");
     expect(getTask(db, t.id)?.status).toBe("done");
@@ -159,6 +162,69 @@ describe("orchestrator MCP routing", () => {
     expect(getTask(db, t.id)?.status).toBe("done");
     const notes = listEvents(db, t.id).filter((e) => e.kind === "note");
     expect(notes.some((n) => String((n.content as any).text).includes("broken-srv"))).toBe(true);
+    db.close();
+  });
+});
+
+describe("mcp manager robustness", () => {
+  it("hung stdio server: connect times out quickly, error recorded, no hang", async () => {
+    const { writeFileSync } = await import("node:fs");
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const script = join(mkdtempSync(join(tmpdir(), "aoff-hung-")), "hung.mjs");
+    writeFileSync(script, "process.stdin.resume(); setInterval(() => {}, 1000);\n");
+    const db = openDb(":memory:");
+    const srv = createMcpServer(db, { name: "hung-srv", transport: "stdio", command: process.execPath, args: [script] });
+    const start = Date.now();
+    await expect(connectAndCache(db, srv.id, undefined, { timeoutMs: 900 })).rejects.toThrow(/timed out/);
+    expect(Date.now() - start).toBeLessThan(5000);
+    expect(getMcpServer(db, srv.id)?.lastError).toMatch(/timed out/);
+    db.close();
+  }, 20000);
+
+  it("concurrent connectAndCache calls share one connection", async () => {
+    const db = openDb(":memory:");
+    const srv = createMcpServer(db, { name: "echo-srv2", transport: "http", url: "http://localhost:9/mcp" });
+    const mcpServer = echoServer();
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await mcpServer.server.connect(serverTransport);
+    const [a, b] = await Promise.all([
+      connectAndCache(db, srv.id, clientTransport),
+      connectAndCache(db, srv.id, clientTransport),
+    ]);
+    expect(a.map((s) => s.name)).toEqual(["echo-srv2.echo"]);
+    expect(b.map((s) => s.name)).toEqual(["echo-srv2.echo"]);
+    db.close();
+  });
+
+  it("connectAndCache rejects disabled servers", async () => {
+    const { setMcpServerEnabled } = await import("../lib/mcp/store");
+    const db = openDb(":memory:");
+    const srv = createMcpServer(db, { name: "off-srv", transport: "http", url: "http://localhost:9/mcp" });
+    setMcpServerEnabled(db, srv.id, false);
+    await expect(connectAndCache(db, srv.id)).rejects.toThrow(/disabled/);
+    db.close();
+  });
+
+  it("structuredContent is surfaced to the model", async () => {
+    const db = openDb(":memory:");
+    const srv = createMcpServer(db, { name: "struct-srv", transport: "http", url: "http://localhost:9/mcp" });
+    const agent = listAgentsByRoom(db, getRoomBySlug(db, "coding")!.id)[0];
+    setAgentMcpTools(db, agent.id, [{ serverId: srv.id, toolName: "calc" }]);
+    const mcpServer = new McpServer({ name: "struct-test", version: "1.0.0" });
+    mcpServer.registerTool(
+      "calc",
+      { description: "calc", inputSchema: z.object({ n: z.number() }) },
+      async () => ({
+        content: [{ type: "text", text: "done" }],
+        structuredContent: { answer: 42 },
+      }),
+    );
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await mcpServer.server.connect(serverTransport);
+    await connectAndCache(db, srv.id, clientTransport);
+    const res = await callAssignedTool(db, agent.id, "struct-srv.calc", { n: 7 });
+    expect(res.content).toContain("42");
     db.close();
   });
 });
