@@ -1,0 +1,37 @@
+"use client";
+
+import { useState } from "react";
+
+export default function AskBar({
+  onSubmit,
+}: {
+  onSubmit: (text: string) => void;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <form
+      className="askbar"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const value = text.trim();
+        if (!value) return;
+        setText("");
+        onSubmit(value);
+      }}
+    >
+      <span className="lang">
+        <svg className="ic" style={{ width: 14, height: 14 }} viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
+        Ask
+      </span>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Ask, or say its name…"
+        aria-label="Ask or create a task"
+      />
+      <button type="submit" className="micbtn" title="Create task" aria-label="Create task">
+        <svg className="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
+    </form>
+  );
+}

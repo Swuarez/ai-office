@@ -1,0 +1,157 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ROOM_COLORS, type RoomInfo, type TaskInfo } from "./types";
+
+type Row = {
+  key: string;
+  group: string;
+  label: string;
+  meta: string;
+  color?: string;
+  avatar?: { letter: string; color: string };
+  run: () => void;
+};
+
+export default function SearchPalette({
+  open,
+  rooms,
+  onClose,
+  onOpenTask,
+  onOpenRoom,
+}: {
+  open: boolean;
+  rooms: RoomInfo[];
+  onClose: () => void;
+  onOpenTask: (roomSlug: string, taskId: string) => void;
+  onOpenRoom: (roomSlug: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [tasksByRoom, setTasksByRoom] = useState<Record<string, TaskInfo[]>>({});
+  const [selected, setSelected] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    setSelected(0);
+    setTimeout(() => inputRef.current?.focus(), 30);
+    let alive = true;
+    (async () => {
+      const entries: Record<string, TaskInfo[]> = {};
+      await Promise.all(
+        rooms.map(async (r) => {
+          const res = await fetch(`/api/tasks?room=${encodeURIComponent(r.slug)}`);
+          if (res.ok) entries[r.slug] = (await res.json()).tasks;
+        }),
+      );
+      if (alive) setTasksByRoom(entries);
+    })();
+    return () => { alive = false; };
+  }, [open, rooms]);
+
+  if (!open) return null;
+
+  const q = query.trim().toLowerCase();
+  const match = (s: string) => !q || s.toLowerCase().includes(q);
+
+  const rows: Row[] = [];
+  for (const room of rooms) {
+    for (const t of tasksByRoom[room.slug] ?? []) {
+      if (match(t.title)) {
+        rows.push({
+          key: `task-${t.id}`,
+          group: "Tasks",
+          label: t.title,
+          meta: `${room.name} · ${t.status}`,
+          color: ROOM_COLORS[room.slug],
+          run: () => onOpenTask(room.slug, t.id),
+        });
+      }
+    }
+  }
+  for (const room of rooms) {
+    for (const a of room.agents) {
+      if (match(a.name) || match(a.role ?? "")) {
+        rows.push({
+          key: `agent-${a.id}`,
+          group: "Agents & rooms",
+          label: `${a.name}${a.role ? ` — ${a.role}` : ""}`,
+          meta: room.name,
+          avatar: { letter: a.name.charAt(0).toUpperCase(), color: a.color ?? "#888" },
+          run: () => onOpenRoom(room.slug),
+        });
+      }
+    }
+    if (match(room.name)) {
+      rows.push({
+        key: `room-${room.slug}`,
+        group: "Agents & rooms",
+        label: `${room.name} room`,
+        meta: `${room.openTaskCount} open tasks`,
+        color: ROOM_COLORS[room.slug],
+        run: () => onOpenRoom(room.slug),
+      });
+    }
+  }
+
+  const clampedSelected = Math.min(selected, Math.max(0, rows.length - 1));
+  let flatIndex = -1;
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setSelected((s) => Math.min(s + 1, rows.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setSelected((s) => Math.max(s - 1, 0)); }
+    else if (e.key === "Enter") { e.preventDefault(); rows[clampedSelected]?.run(); onClose(); }
+  };
+
+  let lastGroup = "";
+  return (
+    <div className="palette-overlay open" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="palette card" role="dialog" aria-label="Search">
+        <div className="palinput">
+          <svg className="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
+          <input
+            ref={inputRef}
+            placeholder="Search tasks, agents, rooms…"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setSelected(0); }}
+            onKeyDown={onKeyDown}
+          />
+          <span className="kbd">esc</span>
+        </div>
+        <div className="palresults">
+          {rows.length === 0 && <p style={{ padding: "14px 10px", color: "var(--faint)", fontSize: 13 }}>No matches.</p>}
+          {rows.map((row) => {
+            flatIndex++;
+            const idx = flatIndex;
+            const header = row.group !== lastGroup ? <h5 key={`h-${row.group}-${idx}`}>{row.group}</h5> : null;
+            lastGroup = row.group;
+            return (
+              <div key={row.key}>
+                {header}
+                <button
+                  className={`palrow${idx === clampedSelected ? " sel" : ""}`}
+                  onClick={() => { row.run(); onClose(); }}
+                  onMouseEnter={() => setSelected(idx)}
+                >
+                  {row.avatar ? (
+                    <span className="ava sm" style={{ background: row.avatar.color }}>{row.avatar.letter}</span>
+                  ) : (
+                    <span className="dot" style={{ background: row.color }} />
+                  )}
+                  {row.label}
+                  <span className="faint">{row.meta}</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="palfoot">
+          <span><span className="kbd">↑↓</span> navigate</span>
+          <span><span className="kbd">↵</span> open</span>
+          <span><span className="kbd">esc</span> close</span>
+        </div>
+      </div>
+    </div>
+  );
+}
