@@ -6,6 +6,7 @@ import {
   type ProviderAdapter,
   type ProviderConfig,
   type StreamEvent,
+  type ToolSpec,
 } from "./types";
 
 const DEFAULT_BASE = "https://api.anthropic.com";
@@ -21,9 +22,28 @@ function headers(cfg: ProviderConfig) {
 
 function toWire(messages: Msg[]) {
   const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
-  const rest = messages.filter((m) => m.role !== "system").map((m) => {
+  const rest: { role: string; content: unknown }[] = [];
+  let pendingResults: { type: string; tool_use_id: string; content: string; is_error?: boolean }[] = [];
+  const flushResults = () => {
+    if (pendingResults.length) {
+      rest.push({ role: "user", content: pendingResults });
+      pendingResults = [];
+    }
+  };
+  for (const m of messages) {
+    if (m.role === "system") continue;
+    if (m.role === "tool") {
+      pendingResults.push({
+        type: "tool_result",
+        tool_use_id: m.toolResultId ?? "",
+        content: m.content,
+        ...(m.isError ? { is_error: true } : {}),
+      });
+      continue;
+    }
+    flushResults();
     if (m.role === "assistant" && m.toolCalls?.length) {
-      return {
+      rest.push({
         role: "assistant",
         content: [
           ...(m.content ? [{ type: "text", text: m.content }] : []),
@@ -34,11 +54,12 @@ function toWire(messages: Msg[]) {
             input: safeJson(t.arguments),
           })),
         ],
-      };
+      });
+    } else {
+      rest.push({ role: m.role, content: m.content });
     }
-    // Tool results arrive as user messages here; full tool_result blocks land with the M1 loop.
-    return { role: m.role === "tool" ? "user" : m.role, content: m.content };
-  });
+  }
+  flushResults();
   return { system: system || undefined, messages: rest };
 }
 
@@ -53,7 +74,7 @@ function safeJson(s: string): unknown {
 async function* streamChat(
   cfg: ProviderConfig,
   messages: Msg[],
-  opts?: { signal?: AbortSignal },
+  opts?: { signal?: AbortSignal; tools?: ToolSpec[] },
 ): AsyncIterable<StreamEvent> {
   try {
     yield* streamInner(cfg, messages, opts);
@@ -66,14 +87,23 @@ async function* streamChat(
 async function* streamInner(
   cfg: ProviderConfig,
   messages: Msg[],
-  opts?: { signal?: AbortSignal },
+  opts?: { signal?: AbortSignal; tools?: ToolSpec[] },
 ): AsyncIterable<StreamEvent> {
   const { system, messages: wire } = toWire(messages);
   const res = await fetch(joinUrl(cfg.baseURL ?? DEFAULT_BASE, "/v1/messages"), {
     method: "POST",
     signal: opts?.signal,
     headers: headers(cfg),
-    body: JSON.stringify({ model: cfg.model, max_tokens: 1024, stream: true, system, messages: wire }),
+    body: JSON.stringify({
+      model: cfg.model,
+      max_tokens: 1024,
+      stream: true,
+      system,
+      messages: wire,
+      ...(opts?.tools?.length
+        ? { tools: opts.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) }
+        : {}),
+    }),
   });
   if (!res.ok) {
     throw new ProviderError(`provider error ${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
@@ -91,7 +121,12 @@ async function* streamInner(
     if (json.type === "error") {
       throw new ProviderError(json.error?.message ?? "provider error");
     }
-    if (json.type === "content_block_start" && json.content_block?.type === "tool_use") {
+    if (json.type === "message_start" && json.message?.usage) {
+      usage = {
+        inputTokens: json.message.usage.input_tokens,
+        outputTokens: json.message.usage.output_tokens ?? usage?.outputTokens,
+      };
+    } else if (json.type === "content_block_start" && json.content_block?.type === "tool_use") {
       toolAcc.set(json.index ?? 0, {
         id: json.content_block.id ?? "",
         name: json.content_block.name ?? "",
@@ -120,14 +155,25 @@ async function* streamInner(
 }
 
 async function listModels(cfg: ProviderConfig): Promise<string[]> {
-  const res = await fetch(joinUrl(cfg.baseURL ?? DEFAULT_BASE, "/v1/models"), {
-    headers: headers(cfg),
-  });
+  let res: Response;
+  try {
+    res = await fetch(joinUrl(cfg.baseURL ?? DEFAULT_BASE, "/v1/models"), {
+      headers: headers(cfg),
+    });
+  } catch (err) {
+    throw new ProviderError(err instanceof Error ? err.message : String(err));
+  }
   if (!res.ok) {
     throw new ProviderError(`provider error ${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
   }
-  const json: any = await res.json();
-  return (json.data ?? []).map((m: any) => String(m.id));
+  let json: any;
+  try {
+    json = await res.json();
+  } catch {
+    throw new ProviderError("unexpected response format");
+  }
+  if (!Array.isArray(json?.data)) throw new ProviderError("unexpected response format");
+  return json.data.map((m: any) => String(m.id));
 }
 
 export const anthropicAdapter: ProviderAdapter = { streamChat, listModels };

@@ -5,6 +5,14 @@ export type Msg = {
   content: string;
   toolCalls?: ToolCall[];
   toolResultId?: string;
+  /** For role "tool": marks the result as an error (Anthropic tool_result is_error). */
+  isError?: boolean;
+};
+
+export type ToolSpec = {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
 };
 
 export type StreamEvent =
@@ -23,7 +31,7 @@ export interface ProviderAdapter {
   streamChat(
     cfg: ProviderConfig,
     messages: Msg[],
-    opts?: { signal?: AbortSignal },
+    opts?: { signal?: AbortSignal; tools?: ToolSpec[] },
   ): AsyncIterable<StreamEvent>;
   listModels(cfg: ProviderConfig): Promise<string[]>;
 }

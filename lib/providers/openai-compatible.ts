@@ -6,6 +6,7 @@ import {
   type ProviderAdapter,
   type ProviderConfig,
   type StreamEvent,
+  type ToolSpec,
 } from "./types";
 
 const DEFAULT_BASE = "https://api.openai.com/v1";
@@ -33,7 +34,7 @@ function toWire(messages: Msg[]) {
 async function* streamChat(
   cfg: ProviderConfig,
   messages: Msg[],
-  opts?: { signal?: AbortSignal },
+  opts?: { signal?: AbortSignal; tools?: ToolSpec[] },
 ): AsyncIterable<StreamEvent> {
   try {
     yield* streamInner(cfg, messages, opts);
@@ -46,7 +47,7 @@ async function* streamChat(
 async function* streamInner(
   cfg: ProviderConfig,
   messages: Msg[],
-  opts?: { signal?: AbortSignal },
+  opts?: { signal?: AbortSignal; tools?: ToolSpec[] },
 ): AsyncIterable<StreamEvent> {
   const res = await fetch(joinUrl(cfg.baseURL ?? DEFAULT_BASE, "/chat/completions"), {
     method: "POST",
@@ -55,7 +56,21 @@ async function* streamInner(
       "content-type": "application/json",
       ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}),
     },
-    body: JSON.stringify({ model: cfg.model, stream: true, messages: toWire(messages) }),
+    body: JSON.stringify({
+      model: cfg.model,
+      stream: true,
+      // include_usage: some exotic compat servers may reject unknown fields — accepted tradeoff (M1 pin).
+      stream_options: { include_usage: true },
+      messages: toWire(messages),
+      ...(opts?.tools?.length
+        ? {
+            tools: opts.tools.map((t) => ({
+              type: "function",
+              function: { name: t.name, description: t.description, parameters: t.parameters },
+            })),
+          }
+        : {}),
+    }),
   });
   if (!res.ok) {
     throw new ProviderError(`provider error ${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
@@ -101,14 +116,25 @@ async function* streamInner(
 }
 
 async function listModels(cfg: ProviderConfig): Promise<string[]> {
-  const res = await fetch(joinUrl(cfg.baseURL ?? DEFAULT_BASE, "/models"), {
-    headers: { ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}) },
-  });
+  let res: Response;
+  try {
+    res = await fetch(joinUrl(cfg.baseURL ?? DEFAULT_BASE, "/models"), {
+      headers: { ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}) },
+    });
+  } catch (err) {
+    throw new ProviderError(err instanceof Error ? err.message : String(err));
+  }
   if (!res.ok) {
     throw new ProviderError(`provider error ${res.status}: ${(await res.text()).slice(0, 200)}`, res.status);
   }
-  const json: any = await res.json();
-  return (json.data ?? []).map((m: any) => String(m.id));
+  let json: any;
+  try {
+    json = await res.json();
+  } catch {
+    throw new ProviderError("unexpected response format");
+  }
+  if (!Array.isArray(json?.data)) throw new ProviderError("unexpected response format");
+  return json.data.map((m: any) => String(m.id));
 }
 
 export const openaiCompatibleAdapter: ProviderAdapter = { streamChat, listModels };
