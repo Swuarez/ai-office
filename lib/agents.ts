@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Db } from "./db";
 
 export type AgentRow = {
@@ -60,4 +61,84 @@ export function agentIsIdle(db: Db, agentId: string): boolean {
     .prepare("SELECT COUNT(*) AS n FROM tasks WHERE assigned_agent_id = ? AND status IN ('assigned', 'working')")
     .get(agentId) as { n: number };
   return row.n === 0;
+}
+
+export type CreateAgentInput = {
+  roomId: string;
+  name: string;
+  role?: string | null;
+  color?: string | null;
+  systemPrompt?: string | null;
+  providerId?: string | null;
+  model?: string | null;
+};
+
+export function createAgent(db: Db, input: CreateAgentInput): AgentRow {
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  db.prepare(
+    `INSERT INTO agents(id, room_id, name, role, system_prompt, provider_id, model, color, enabled, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+  ).run(
+    id,
+    input.roomId,
+    input.name.trim(),
+    input.role ?? null,
+    input.systemPrompt ?? null,
+    input.providerId ?? null,
+    input.model ?? null,
+    input.color ?? null,
+    now,
+    now,
+  );
+  return getAgent(db, id)!;
+}
+
+export type UpdateAgentPatch = {
+  name?: string;
+  role?: string | null;
+  color?: string | null;
+  systemPrompt?: string | null;
+  providerId?: string | null;
+  model?: string | null;
+  enabled?: boolean;
+};
+
+export function updateAgent(db: Db, id: string, patch: UpdateAgentPatch): AgentRow | undefined {
+  if (!getAgent(db, id)) return undefined;
+  const sets: string[] = ["updated_at = ?"];
+  const values: unknown[] = [new Date().toISOString()];
+  const col = (key: keyof UpdateAgentPatch, column: string) => {
+    const v = patch[key];
+    if (v !== undefined) {
+      sets.push(`${column} = ?`);
+      values.push(typeof v === "boolean" ? (v ? 1 : 0) : v);
+    }
+  };
+  col("name", "name");
+  col("role", "role");
+  col("color", "color");
+  col("systemPrompt", "system_prompt");
+  col("providerId", "provider_id");
+  col("model", "model");
+  col("enabled", "enabled");
+  values.push(id);
+  db.prepare(`UPDATE agents SET ${sets.join(", ")} WHERE id = ?`).run(...values);
+  return getAgent(db, id);
+}
+
+export function deleteAgent(db: Db, id: string): "deleted" | "notfound" | "busy" {
+  if (!getAgent(db, id)) return "notfound";
+  const active = db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM tasks WHERE assigned_agent_id = ? AND status IN ('queued','assigned','working','waiting_approval','waiting_input')",
+    )
+    .get(id) as { n: number };
+  if (active.n > 0) return "busy";
+  const tx = db.transaction(() => {
+    db.prepare("UPDATE tasks SET assigned_agent_id = NULL WHERE assigned_agent_id = ?").run(id);
+    db.prepare("DELETE FROM agents WHERE id = ?").run(id);
+  });
+  tx();
+  return "deleted";
 }
