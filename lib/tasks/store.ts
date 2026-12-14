@@ -131,7 +131,7 @@ export function setTaskStatus(
 ): void {
   const now = new Date().toISOString();
   const sets = ["status = ?", "updated_at = ?"];
-  const values: unknown[] = [status, now];
+  const values: Array<string | number | null> = [status, now];
   if (patch?.result !== undefined) { sets.push("result = ?"); values.push(patch.result); }
   if (patch?.error !== undefined) { sets.push("error = ?"); values.push(patch.error); }
   if (patch?.stepsUsed !== undefined) { sets.push("steps_used = ?"); values.push(patch.stepsUsed); }

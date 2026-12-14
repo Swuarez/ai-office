@@ -107,7 +107,7 @@ export type UpdateAgentPatch = {
 export function updateAgent(db: Db, id: string, patch: UpdateAgentPatch): AgentRow | undefined {
   if (!getAgent(db, id)) return undefined;
   const sets: string[] = ["updated_at = ?"];
-  const values: unknown[] = [new Date().toISOString()];
+  const values: Array<string | number | null> = [new Date().toISOString()];
   const col = (key: keyof UpdateAgentPatch, column: string) => {
     const v = patch[key];
     if (v !== undefined) {

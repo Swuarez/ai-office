@@ -83,7 +83,7 @@ export function updateSkill(db: Db, id: string, patch: UpdateSkillPatch): SkillR
     if (clash) throw new Error(`skill already exists: ${name}`);
   }
   const sets: string[] = ["updated_at = ?"];
-  const values: unknown[] = [new Date().toISOString()];
+  const values: Array<string | number | null> = [new Date().toISOString()];
   const col = (key: keyof UpdateSkillPatch, column: string) => {
     const v = patch[key];
     if (v !== undefined) {

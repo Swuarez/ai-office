@@ -1,5 +1,8 @@
 node_modules/
 .next/
+dist-sidecar/
+src-tauri/target/
+src-tauri/binaries/
 *.tsbuildinfo
 *.blend1
 data/*.db*
