@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import type { Db } from "./db";
+import { homedir } from "node:os";
+import { dataDir, type Db } from "./db";
 
 export type PublicSettings = {
   vaultPath: string;
@@ -11,9 +12,14 @@ export type PublicSettings = {
 export type ProviderKind = "anthropic" | "openai_compatible";
 
 function defaults(): PublicSettings {
+  const desktop = Boolean(process.env.AI_OFFICE_DATA_DIR?.trim());
   return {
-    vaultPath: process.env.AI_OFFICE_VAULT?.trim() || join(process.cwd(), "brain-vault"),
-    workspacePath: join(process.cwd(), "workspace"),
+    vaultPath:
+      process.env.AI_OFFICE_VAULT?.trim() ||
+      (desktop
+        ? join(homedir(), "Documents", "AI Office", "brain-vault")
+        : join(process.cwd(), "brain-vault")),
+    workspacePath: join(dataDir(), "workspace"),
     maxStepsPerTask: 12,
     maxTokensPerTask: 250000,
   };

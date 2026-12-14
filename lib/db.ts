@@ -7,8 +7,16 @@ export type Db = DatabaseSync & {
   transaction: <A extends unknown[], T>(fn: (...args: A) => T) => (...args: A) => T;
 };
 
+export function dataDir(): string {
+  return process.env.AI_OFFICE_DATA_DIR?.trim() || process.cwd();
+}
+
 export function dbPath(): string {
-  return process.env.AI_OFFICE_DB?.trim() || join(process.cwd(), "data", "ai-office.db");
+  const override = process.env.AI_OFFICE_DB?.trim();
+  if (override) return override;
+  return process.env.AI_OFFICE_DATA_DIR?.trim()
+    ? join(dataDir(), "ai-office.db")
+    : join(process.cwd(), "data", "ai-office.db");
 }
 
 const MIGRATIONS = [

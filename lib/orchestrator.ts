@@ -23,6 +23,11 @@ export type RunDeps = {
 const runningTasks = new Set<string>();
 const runningControllers = new Map<string, AbortController>();
 
+/** Live count of in-flight runs (used by /api/health for the desktop shell). */
+export function runningTaskCount(): number {
+  return runningTasks.size;
+}
+
 function defaultAdapterFor(cfg: ProviderConfig): ProviderAdapter {
   return cfg.kind === "anthropic" ? anthropicAdapter : openaiCompatibleAdapter;
 }
