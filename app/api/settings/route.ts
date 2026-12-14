@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { openDb } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { getSettings, setSettings, type PublicSettings } from "@/lib/settings";
 import { listProviders, toPublicProvider } from "@/lib/providers/store";
 
-function payload(db: ReturnType<typeof openDb>) {
+function payload() {
+  const db = getDb();
   return {
     settings: getSettings(db),
     providers: listProviders(db).map((r) => toPublicProvider(db, r)),
@@ -11,12 +12,7 @@ function payload(db: ReturnType<typeof openDb>) {
 }
 
 export async function GET() {
-  const db = openDb();
-  try {
-    return NextResponse.json(payload(db));
-  } finally {
-    db.close();
-  }
+  return NextResponse.json(payload());
 }
 
 export async function PUT(req: Request) {
@@ -45,11 +41,7 @@ export async function PUT(req: Request) {
     }
     patch.maxStepsPerTask = body.maxStepsPerTask;
   }
-  const db = openDb();
-  try {
-    setSettings(db, patch);
-    return NextResponse.json(payload(db));
-  } finally {
-    db.close();
-  }
+  const db = getDb();
+  setSettings(db, patch);
+  return NextResponse.json(payload());
 }

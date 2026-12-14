@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { openDb } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { createProvider, toPublicProvider } from "@/lib/providers/store";
 import type { ProviderKind } from "@/lib/settings";
 
@@ -24,17 +24,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "defaultModel is required" }, { status: 400 });
   }
   const baseURL = typeof body.baseURL === "string" && body.baseURL.trim() ? body.baseURL.trim() : null;
-  const db = openDb();
-  try {
-    const row = createProvider(db, {
-      name,
-      kind: body.kind,
-      baseURL,
-      apiKey: typeof body.apiKey === "string" && body.apiKey ? body.apiKey : null,
-      defaultModel,
-    });
-    return NextResponse.json(toPublicProvider(db, row), { status: 201 });
-  } finally {
-    db.close();
-  }
+  const db = getDb();
+  const row = createProvider(db, {
+    name,
+    kind: body.kind,
+    baseURL,
+    apiKey: typeof body.apiKey === "string" && body.apiKey ? body.apiKey : null,
+    defaultModel,
+  });
+  return NextResponse.json(toPublicProvider(db, row), { status: 201 });
 }

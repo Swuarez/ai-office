@@ -6,7 +6,7 @@ import { getProvider, listProviders, resolveConfig } from "./providers/store";
 import type { ProviderAdapter, ProviderConfig, StreamEvent, ToolCall } from "./providers/types";
 import { getRoom } from "./rooms";
 import { getSettings } from "./settings";
-import { appendEvent, claimNextTask, getTask, listEvents, setTaskStatus, type TaskRow } from "./tasks/store";
+import { appendEvent, claimNextTask, getTask, listEvents, requeueStaleTasks, setTaskStatus, type TaskRow } from "./tasks/store";
 import { getTool, M1_TOOLS } from "./tools";
 import type { ToolContext } from "./tools/types";
 
@@ -62,11 +62,22 @@ function transcriptDigest(db: Db, task: TaskRow): string | undefined {
 }
 
 function claimAndRun(db: Db, agentId: string, deps?: RunDeps): void {
-  const claimed = claimNextTask(db, agentId);
-  if (claimed) void runTask(db, claimed.id, deps);
+  try {
+    const claimed = claimNextTask(db, agentId);
+    if (claimed) void runTask(db, claimed.id, deps);
+  } catch (err) {
+    console.error(`claimNextTask failed for agent ${agentId}:`, err);
+  }
 }
 
 export function kickRoom(db: Db, roomId: string, deps?: RunDeps): void {
+  // Reconcile crash/restart leftovers: working/assigned tasks with no live
+  // run in this process are requeued so the room never wedges.
+  const stale = requeueStaleTasks(db, roomId, [...runningTasks]);
+  for (const t of stale) {
+    recordEvent(db, t, "status", { status: "queued", note: "requeued after interruption" });
+    emitTask(db, t, "task.updated");
+  }
   for (const agent of listAgentsByRoom(db, roomId)) {
     if (!agent.enabled) continue;
     claimAndRun(db, agent.id, deps);
@@ -78,8 +89,17 @@ export function cancelTask(db: Db, taskId: string, deps?: RunDeps): boolean {
   if (!task) return false;
   if (task.status === "done" || task.status === "failed" || task.status === "cancelled") return false;
   if (task.status === "working") {
-    runningControllers.get(taskId)?.abort();
-    return true; // loop finalizes as cancelled when it notices
+    const controller = runningControllers.get(taskId);
+    if (controller) {
+      controller.abort();
+      return true; // loop finalizes as cancelled when it notices
+    }
+    // No live run in this process (e.g. after restart): finalize directly.
+    setTaskStatus(db, taskId, "cancelled", { error: "cancelled by user" });
+    recordEvent(db, task, "status", { status: "cancelled" });
+    emitTask(db, task, "task.updated");
+    if (task.assignedAgentId) claimAndRun(db, task.assignedAgentId, deps);
+    return true;
   }
   // queued | assigned: finalize immediately
   setTaskStatus(db, taskId, "cancelled", { error: "cancelled by user" });

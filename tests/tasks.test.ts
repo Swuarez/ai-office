@@ -20,14 +20,14 @@ function setup() {
 }
 
 describe("tasks store", () => {
-  it("creates queued task with no agent, assigned when idle agent given", () => {
+  it("creates queued task; explicit idle agent is preset but still queued until claimed", () => {
     const { db, room, agent } = setup();
     const t1 = createTask(db, { roomId: room.id, title: "one" });
     expect(t1.status).toBe("queued");
     expect(t1.assignedAgentId).toBeNull();
 
     const t2 = createTask(db, { roomId: room.id, title: "two", agentId: agent.id });
-    expect(t2.status).toBe("assigned");
+    expect(t2.status).toBe("queued");
     expect(t2.assignedAgentId).toBe(agent.id);
     db.close();
   });
@@ -69,7 +69,8 @@ describe("tasks store", () => {
     const otherAgent = listAgentsByRoom(db, researchRoom.id)[0].id;
     // make the other agent busy so the preset task stays queued
     const busyTask = createTask(db, { roomId: researchRoom.id, title: "research work", agentId: otherAgent });
-    expect(busyTask.status).toBe("assigned");
+    claimNextTask(db, otherAgent);
+    expect(getTask(db, busyTask.id)?.status).toBe("assigned");
     const mine = createTask(db, { roomId: room.id, title: "preset-other", agentId: otherAgent });
     const open = createTask(db, { roomId: room.id, title: "open" });
     const claimed = claimNextTask(db, agent.id);

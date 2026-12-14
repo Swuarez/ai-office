@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { openDb } from "@/lib/db";
+import { getDb } from "@/lib/db";
 import { appendEvent, getTask, setTaskStatus } from "@/lib/tasks/store";
 import { kickRoom } from "@/lib/orchestrator";
 
@@ -18,18 +18,14 @@ export async function POST(req: Request, { params }: Ctx) {
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   if (!text) return NextResponse.json({ error: "text is required" }, { status: 400 });
 
-  const db = openDb();
-  try {
-    const task = getTask(db, id);
-    if (!task) return NextResponse.json({ error: "task not found" }, { status: 404 });
-    if (!TERMINAL.has(task.status)) {
-      return NextResponse.json({ error: `cannot follow up a task in status ${task.status}` }, { status: 409 });
-    }
-    appendEvent(db, id, "followup", { text });
-    setTaskStatus(db, id, "queued", { error: null });
-    kickRoom(db, task.roomId);
-    return NextResponse.json(getTask(db, id));
-  } finally {
-    db.close();
+  const db = getDb();
+  const task = getTask(db, id);
+  if (!task) return NextResponse.json({ error: "task not found" }, { status: 404 });
+  if (!TERMINAL.has(task.status)) {
+    return NextResponse.json({ error: `cannot follow up a task in status ${task.status}` }, { status: 409 });
   }
+  appendEvent(db, id, "followup", { text });
+  setTaskStatus(db, id, "queued", { error: null });
+  kickRoom(db, task.roomId);
+  return NextResponse.json(getTask(db, id));
 }

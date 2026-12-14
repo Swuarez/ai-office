@@ -81,3 +81,20 @@ export function openDb(path: string = dbPath()): Db {
   ensureSeed(db);
   return db;
 }
+
+// Process-level shared connection for route handlers. Fire-and-forget
+// orchestrator runs outlive individual requests, so routes must NOT close
+// a handle they handed to a running task.
+let sharedPath: string | null = null;
+let sharedDb: Db | null = null;
+
+export function getDb(): Db {
+  const path = dbPath();
+  if (sharedDb && sharedPath === path) return sharedDb;
+  if (sharedDb) {
+    try { sharedDb.close(); } catch { /* already closed */ }
+  }
+  sharedDb = openDb(path);
+  sharedPath = path;
+  return sharedDb;
+}

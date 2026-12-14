@@ -88,16 +88,16 @@ export function createTask(db: Db, input: CreateTaskInput): TaskRow {
   const now = new Date().toISOString();
   const id = randomUUID();
   const agentId = input.agentId ?? null;
-  const assigned = agentId !== null && agentIsIdle(db, agentId);
+  // Always start queued; claimNextTask (via kickRoom) performs assignment.
+  // An "assigned" insert here would be invisible to claimNextTask and wedge the agent.
   db.prepare(
     `INSERT INTO tasks(id, room_id, title, description, status, assigned_agent_id, result, error, steps_used, input_tokens, output_tokens, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 0, NULL, NULL, ?, ?)`,
+     VALUES (?, ?, ?, ?, 'queued', ?, NULL, NULL, 0, NULL, NULL, ?, ?)`,
   ).run(
     id,
     input.roomId,
     input.title,
     input.description ?? null,
-    assigned ? "assigned" : "queued",
     agentId,
     now,
     now,
@@ -183,4 +183,24 @@ export function countActiveByRoom(db: Db, roomId: string): { open: number; activ
     .prepare("SELECT COUNT(*) AS n FROM tasks WHERE room_id = ? AND status IN ('assigned','working')")
     .get(roomId) as { n: number };
   return { open: open.n, active: active.n };
+}
+
+/**
+ * Requeue working/assigned tasks in a room that have no live run
+ * (crash/restart leftovers). Live task ids are excluded.
+ */
+export function requeueStaleTasks(db: Db, roomId: string, liveTaskIds: string[]): TaskRow[] {
+  const rows = db
+    .prepare("SELECT * FROM tasks WHERE room_id = ? AND status IN ('working', 'assigned') ORDER BY created_at, rowid")
+    .all(roomId) as DbTask[];
+  const live = new Set(liveTaskIds);
+  const stale = rows.filter((r) => !live.has(r.id));
+  const now = new Date().toISOString();
+  const tx = db.transaction(() => {
+    for (const r of stale) {
+      db.prepare("UPDATE tasks SET status = 'queued', updated_at = ? WHERE id = ?").run(now, r.id);
+    }
+  });
+  tx();
+  return stale.map((r) => getTask(db, r.id)!);
 }

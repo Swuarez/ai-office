@@ -182,4 +182,37 @@ describe("orchestrator runTask", () => {
     expect(getTask(db, t.id)?.result).toBe("kicked done");
     db.close();
   });
+
+  it("kickRoom requeues stale working tasks with no live run, then runs them", async () => {
+    const { db, room, agent, newTask } = setup();
+    const t = newTask("stale", agent.id);
+    claimNextTask(db, agent.id);
+    setTaskStatus(db, t.id, "working"); // simulate crash leftover: working, no controller
+    const fake = fakeAdapter([[{ type: "text", delta: "recovered" }]]);
+    kickRoom(db, room.id, { adapterFor: () => fake.adapter });
+    await waitFor(() => getTask(db, t.id)?.status === "done");
+    expect(getTask(db, t.id)?.result).toBe("recovered");
+    db.close();
+  });
+
+  it("cancel on a controller-less working task finalizes cancelled immediately", async () => {
+    const { db, agent, newTask } = setup();
+    const t = newTask("orphan working", agent.id);
+    setTaskStatus(db, t.id, "working");
+    const ok = cancelTask(db, t.id);
+    expect(ok).toBe(true);
+    expect(getTask(db, t.id)?.status).toBe("cancelled");
+    db.close();
+  });
+
+  it("explicit-agent task starts via kickRoom (assigned-creation regression)", async () => {
+    const { db, room, agent, newTask } = setup();
+    const t = newTask("preset agent", agent.id);
+    expect(t.status).toBe("queued");
+    const fake = fakeAdapter([[{ type: "text", delta: "preset done" }]]);
+    kickRoom(db, room.id, { adapterFor: () => fake.adapter });
+    await waitFor(() => getTask(db, t.id)?.status === "done");
+    expect(getTask(db, t.id)?.result).toBe("preset done");
+    db.close();
+  });
 });
