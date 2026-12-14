@@ -1,0 +1,244 @@
+import { getAgent, listAgentsByRoom, type AgentRow } from "./agents";
+import { emitOfficeEvent } from "./events";
+import { anthropicAdapter } from "./providers/anthropic";
+import { openaiCompatibleAdapter } from "./providers/openai-compatible";
+import { getProvider, listProviders, resolveConfig } from "./providers/store";
+import type { ProviderAdapter, ProviderConfig, StreamEvent, ToolCall } from "./providers/types";
+import { getRoom } from "./rooms";
+import { getSettings } from "./settings";
+import { appendEvent, claimNextTask, getTask, listEvents, setTaskStatus, type TaskRow } from "./tasks/store";
+import { getTool, M1_TOOLS } from "./tools";
+import type { ToolContext } from "./tools/types";
+
+export const MAX_TOOL_CALLS_PER_STEP = 8;
+const STEP_TIMEOUT_MS = 120_000;
+
+export type RunDeps = {
+  adapterFor?: (cfg: ProviderConfig) => ProviderAdapter;
+};
+
+const runningTasks = new Set<string>();
+const runningControllers = new Map<string, AbortController>();
+
+function defaultAdapterFor(cfg: ProviderConfig): ProviderAdapter {
+  return cfg.kind === "anthropic" ? anthropicAdapter : openaiCompatibleAdapter;
+}
+
+function resolveAgentConfig(db: Db, agent: AgentRow): ProviderConfig | undefined {
+  let row = agent.providerId ? getProvider(db, agent.providerId) : undefined;
+  if (!row) row = listProviders(db).find((p) => p.enabled);
+  if (!row) return undefined;
+  const cfg = resolveConfig(db, row);
+  if (agent.model) cfg.model = agent.model;
+  if (!cfg.model) return undefined;
+  return cfg;
+}
+
+type Db = import("./db").Db;
+
+function emitTask(db: Db, task: TaskRow, type: string): void {
+  emitOfficeEvent({ type, roomId: task.roomId, taskId: task.id });
+}
+
+function recordEvent(db: Db, task: TaskRow, kind: string, payload: unknown): void {
+  appendEvent(db, task.id, kind, payload);
+  emitOfficeEvent({ type: "task.event", roomId: task.roomId, taskId: task.id });
+}
+
+function transcriptDigest(db: Db, task: TaskRow): string | undefined {
+  const events = listEvents(db, task.id);
+  const lines: string[] = [];
+  for (const e of events) {
+    const c = e.content as Record<string, unknown>;
+    if (e.kind === "note") lines.push(`[note] ${String(c.text ?? "")}`);
+    else if (e.kind === "followup") lines.push(`[follow-up] ${String(c.text ?? "")}`);
+    else if (e.kind === "tool_call") lines.push(`[tool] ${String(c.name ?? "")}(${JSON.stringify(c.arguments ?? {})})`);
+    else if (e.kind === "tool_result") lines.push(`[result] ${String(c.content ?? "").slice(0, 500)}`);
+    else if (e.kind === "error") lines.push(`[error] ${String(c.message ?? "")}`);
+  }
+  if (task.result) lines.push(`Previous final answer: ${task.result}`);
+  if (!lines.length) return undefined;
+  return `Previous run transcript:\n${lines.join("\n")}`;
+}
+
+function claimAndRun(db: Db, agentId: string, deps?: RunDeps): void {
+  const claimed = claimNextTask(db, agentId);
+  if (claimed) void runTask(db, claimed.id, deps);
+}
+
+export function kickRoom(db: Db, roomId: string, deps?: RunDeps): void {
+  for (const agent of listAgentsByRoom(db, roomId)) {
+    if (!agent.enabled) continue;
+    claimAndRun(db, agent.id, deps);
+  }
+}
+
+export function cancelTask(db: Db, taskId: string, deps?: RunDeps): boolean {
+  const task = getTask(db, taskId);
+  if (!task) return false;
+  if (task.status === "done" || task.status === "failed" || task.status === "cancelled") return false;
+  if (task.status === "working") {
+    runningControllers.get(taskId)?.abort();
+    return true; // loop finalizes as cancelled when it notices
+  }
+  // queued | assigned: finalize immediately
+  setTaskStatus(db, taskId, "cancelled", { error: "cancelled by user" });
+  recordEvent(db, task, "status", { status: "cancelled" });
+  emitTask(db, task, "task.updated");
+  if (task.assignedAgentId) claimAndRun(db, task.assignedAgentId, deps);
+  return true;
+}
+
+export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<void> {
+  if (runningTasks.has(taskId)) return;
+  const task = getTask(db, taskId);
+  if (!task) return;
+  const agent = task.assignedAgentId ? getAgent(db, task.assignedAgentId) : undefined;
+  if (!agent) return;
+  runningTasks.add(taskId);
+  const controller = new AbortController();
+  runningControllers.set(taskId, controller);
+
+  const settings = getSettings(db);
+  const room = getRoom(db, task.roomId);
+  let inputTokens = task.inputTokens ?? 0;
+  let outputTokens = task.outputTokens ?? 0;
+
+  const finalize = (status: "done" | "failed" | "cancelled", patch: { result?: string; error?: string }) => {
+    setTaskStatus(db, taskId, status, {
+      ...patch,
+      inputTokens: inputTokens || null,
+      outputTokens: outputTokens || null,
+    });
+    if (status === "failed" && patch.error) recordEvent(db, task, "error", { message: patch.error });
+    recordEvent(db, task, "status", { status });
+    emitTask(db, task, "task.updated");
+  };
+
+  try {
+    const cfg = resolveAgentConfig(db, agent);
+    const adapter = cfg ? (deps?.adapterFor ?? defaultAdapterFor)(cfg) : undefined;
+    if (!cfg || !adapter) {
+      finalize("failed", { error: "No provider configured — add one in Settings." });
+      return;
+    }
+
+    setTaskStatus(db, taskId, "working");
+    recordEvent(db, task, "status", { status: "working" });
+    emitTask(db, task, "task.updated");
+
+    const systemPrompt = [
+      agent.systemPrompt ?? `You are ${agent.name}, an AI agent.`,
+      room?.goal ? `Room goal: ${room.goal}` : "",
+    ].filter(Boolean).join("\n");
+
+    const messages: import("./providers/types").Msg[] = [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: task.description ? `${task.title}\n\n${task.description}` : task.title },
+    ];
+    const digest = transcriptDigest(db, task);
+    if (digest) messages.push({ role: "user", content: digest });
+
+    const urlCache = new Map<string, string>();
+    const toolSpecs = M1_TOOLS.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
+    const maxSteps = Math.max(1, settings.maxStepsPerTask);
+
+    for (let step = 1; step <= maxSteps; step++) {
+      if (controller.signal.aborted) {
+        finalize("cancelled", { error: "cancelled by user" });
+        return;
+      }
+      setTaskStatus(db, taskId, "working", { stepsUsed: step });
+
+      const textParts: string[] = [];
+      const toolCalls: ToolCall[] = [];
+      let streamError: unknown;
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(STEP_TIMEOUT_MS)]);
+        for await (const ev of adapter.streamChat(cfg, messages, { signal, tools: toolSpecs })) {
+          if (ev.type === "text") textParts.push(ev.delta);
+          else if (ev.type === "tool_call") toolCalls.push({ id: ev.id, name: ev.name, arguments: ev.arguments });
+          else if (ev.type === "done" && ev.usage) {
+            inputTokens += ev.usage.inputTokens ?? 0;
+            outputTokens += ev.usage.outputTokens ?? 0;
+          }
+        }
+      } catch (err) {
+        streamError = err;
+      }
+
+      if (controller.signal.aborted) {
+        finalize("cancelled", { error: "cancelled by user" });
+        return;
+      }
+      if (streamError) {
+        finalize("failed", { error: streamError instanceof Error ? streamError.message : String(streamError) });
+        return;
+      }
+
+      const text = textParts.join("");
+      if (!toolCalls.length) {
+        finalize("done", { result: text });
+        return;
+      }
+
+      // Execute tool calls (cap per step), then feed results back.
+      messages.push({ role: "assistant", content: text, toolCalls });
+      for (let i = 0; i < toolCalls.length; i++) {
+        const call = toolCalls[i];
+        let args: Record<string, unknown> = {};
+        let argsError: string | undefined;
+        try {
+          args = call.arguments ? (JSON.parse(call.arguments) as Record<string, unknown>) : {};
+        } catch {
+          argsError = "invalid tool arguments JSON";
+        }
+        recordEvent(db, task, "tool_call", { id: call.id, name: call.name, arguments: args });
+
+        let content: string;
+        let isError = false;
+        if (argsError) {
+          content = argsError;
+          isError = true;
+        } else if (i >= MAX_TOOL_CALLS_PER_STEP) {
+          content = `too many tool calls in one step (max ${MAX_TOOL_CALLS_PER_STEP})`;
+          isError = true;
+        } else {
+          const tool = getTool(call.name);
+          if (!tool) {
+            content = `unknown tool: ${call.name}`;
+            isError = true;
+          } else {
+            const ctx: ToolContext = {
+              workspacePath: settings.workspacePath,
+              taskId,
+              db,
+              urlCache,
+              signal: controller.signal,
+            };
+            const result = await tool.execute(args, ctx);
+            content = result.content;
+            isError = !!result.isError;
+          }
+        }
+        recordEvent(db, task, "tool_result", { id: call.id, name: call.name, content, isError });
+        messages.push({ role: "tool", content, toolResultId: call.id, isError });
+      }
+    }
+
+    finalize("failed", { error: `step limit reached (${maxSteps})` });
+  } catch (err) {
+    // Last-resort guard: a run must never die silently in `working`.
+    try {
+      finalize("failed", { error: err instanceof Error ? err.message : String(err) });
+    } catch {
+      // db already broken; nothing sensible left to do
+    }
+  } finally {
+    runningTasks.delete(taskId);
+    runningControllers.delete(taskId);
+    claimAndRun(db, agent.id, deps);
+  }
+}
+
+export type { StreamEvent };
