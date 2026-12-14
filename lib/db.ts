@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { ensureSeed } from "./seed";
 
 export type Db = InstanceType<typeof Database>;
 
@@ -24,6 +25,49 @@ const MIGRATIONS = [
      created_at TEXT NOT NULL,
      updated_at TEXT NOT NULL
    )`,
+  `CREATE TABLE IF NOT EXISTS rooms (
+     id TEXT PRIMARY KEY,
+     slug TEXT UNIQUE NOT NULL,
+     name TEXT NOT NULL,
+     goal TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS agents (
+     id TEXT PRIMARY KEY,
+     room_id TEXT NOT NULL REFERENCES rooms(id),
+     name TEXT NOT NULL,
+     role TEXT,
+     system_prompt TEXT,
+     provider_id TEXT,
+     model TEXT,
+     color TEXT,
+     enabled INTEGER NOT NULL DEFAULT 1,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS tasks (
+     id TEXT PRIMARY KEY,
+     room_id TEXT NOT NULL REFERENCES rooms(id),
+     title TEXT NOT NULL,
+     description TEXT,
+     status TEXT NOT NULL,
+     assigned_agent_id TEXT REFERENCES agents(id),
+     result TEXT,
+     error TEXT,
+     steps_used INTEGER NOT NULL DEFAULT 0,
+     input_tokens INTEGER,
+     output_tokens INTEGER,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS task_events (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     task_id TEXT NOT NULL REFERENCES tasks(id),
+     kind TEXT NOT NULL,
+     content TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   )`,
 ];
 
 export function openDb(path: string = dbPath()): Db {
@@ -34,5 +78,6 @@ export function openDb(path: string = dbPath()): Db {
   db.pragma("journal_mode = WAL");
   db.pragma("busy_timeout = 5000");
   for (const sql of MIGRATIONS) db.exec(sql);
+  ensureSeed(db);
   return db;
 }
