@@ -15,13 +15,13 @@ describe("openDb", () => {
     const rows = a.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[];
     expect(rows.map(r => r.name)).toContain("settings");
     expect(rows.map(r => r.name)).toContain("providers");
-    expect(a.pragma("journal_mode", { simple: true })).toBe("wal");
+    expect((a.prepare("PRAGMA journal_mode").get() as any).journal_mode).toBe("wal");
     a.close(); b.close();
   });
 
   it("sets a busy timeout so concurrent writers wait instead of SQLITE_BUSY", () => {
     const db = openDb(":memory:");
-    expect(db.pragma("busy_timeout", { simple: true })).toBe(5000);
+    expect((db.prepare("PRAGMA busy_timeout").get() as any).timeout).toBe(5000);
     db.close();
   });
 

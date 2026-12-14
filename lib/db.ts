@@ -1,9 +1,11 @@
-import Database from "better-sqlite3";
+import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ensureSeed } from "./seed";
 
-export type Db = InstanceType<typeof Database>;
+export type Db = DatabaseSync & {
+  transaction: <A extends unknown[], T>(fn: (...args: A) => T) => (...args: A) => T;
+};
 
 export function dbPath(): string {
   return process.env.AI_OFFICE_DB?.trim() || join(process.cwd(), "data", "ai-office.db");
@@ -110,9 +112,22 @@ export function openDb(path: string = dbPath()): Db {
   if (path !== ":memory:") {
     mkdirSync(dirname(path), { recursive: true });
   }
-  const db = new Database(path);
-  db.pragma("journal_mode = WAL");
-  db.pragma("busy_timeout = 5000");
+  const db = new DatabaseSync(path) as Db;
+  db.exec("PRAGMA journal_mode = WAL");
+  db.exec("PRAGMA busy_timeout = 5000");
+  // node:sqlite has no .transaction() helper (better-sqlite3 did): shim with
+  // explicit BEGIN/COMMIT. Our transactions never nest (single process).
+  db.transaction = (fn) => (...args) => {
+    db.exec("BEGIN");
+    try {
+      const result = fn(...args);
+      db.exec("COMMIT");
+      return result;
+    } catch (err) {
+      try { db.exec("ROLLBACK"); } catch { /* already rolled back */ }
+      throw err;
+    }
+  };
   for (const sql of MIGRATIONS) db.exec(sql);
   ensureSeed(db);
   return db;
