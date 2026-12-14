@@ -1,0 +1,9 @@
+node_modules/
+.next/
+data/*.db*
+.env*
+!.env.example
+renders/
+brain-vault/
+workspace/
+.superpowers/
