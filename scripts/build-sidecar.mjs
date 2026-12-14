@@ -20,6 +20,9 @@ function run(cmdline) {
   execSync(cmdline, { stdio: "inherit", cwd: root, shell: true });
 }
 
+console.log("== cleaning previous sidecar output ==");
+rmSync(join(root, "dist-sidecar"), { recursive: true, force: true });
+
 console.log("== next build ==");
 run(process.platform === "win32" ? "npm run build" : "npm run build");
 
@@ -45,7 +48,12 @@ const bootstrap = [
   'const fs = require("node:fs");',
   'const path = require("node:path");',
   'const Module = require("node:module");',
-  'const serverPath = path.join(__dirname, "server.js");',
+  "const candidates = [",
+  '  path.join(__dirname, "server.js"),',
+  '  path.join(__dirname, "app", "server.js"),',
+  '  path.join(process.cwd(), "dist-sidecar", "app", "server.js"),',
+  "];",
+  'const serverPath = candidates.find((p) => fs.existsSync(p)) || candidates[0];',
   'const code = fs.readFileSync(serverPath, "utf8");',
   "const m = new Module(serverPath, null);",
   "m.filename = serverPath;",

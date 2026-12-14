@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AI Office",
+  "version": "0.1.0",
+  "identifier": "com.swuarez.aioffice",
+  "build": {
+    "frontendDist": "./frontend",
+    "devUrl": "http://localhost:3000",
+    "beforeDevCommand": "npm run build:sidecar",
+    "beforeBuildCommand": "npm run build:sidecar"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AI Office",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 600,
+        "url": "index.html"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../dist-sidecar/app/.next/": ".next/",
+      "../dist-sidecar/app/public/": "public/",
+      "../dist-sidecar/app/node_modules/": "node_modules/",
+      "../dist-sidecar/app/server.js": "server.js",
+      "../dist-sidecar/app/package.json": "package.json",
+      "../dist-sidecar/resources/node/": "node/"
+    },
+    "externalBin": ["binaries/ai-office-server"],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {}
+}
