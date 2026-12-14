@@ -1,8 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDb } from "../lib/db";
+import { openDb, dbPath } from "../lib/db";
+import { getSettings } from "../lib/settings";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("openDb", () => {
   it("creates settings+providers tables and is idempotent", () => {
@@ -14,5 +17,24 @@ describe("openDb", () => {
     expect(rows.map(r => r.name)).toContain("providers");
     expect(a.pragma("journal_mode", { simple: true })).toBe("wal");
     a.close(); b.close();
+  });
+
+  it("sets a busy timeout so concurrent writers wait instead of SQLITE_BUSY", () => {
+    const db = openDb(":memory:");
+    expect(db.pragma("busy_timeout", { simple: true })).toBe(5000);
+    db.close();
+  });
+
+  it("treats empty AI_OFFICE_DB env as unset", () => {
+    vi.stubEnv("AI_OFFICE_DB", "");
+    expect(dbPath()).toMatch(/ai-office\.db$/);
+    vi.stubEnv("AI_OFFICE_DB", "   ");
+    expect(dbPath()).toMatch(/ai-office\.db$/);
+  });
+
+  it("treats empty AI_OFFICE_VAULT env as unset", () => {
+    vi.stubEnv("AI_OFFICE_VAULT", "");
+    const s = getSettings(openDb(":memory:"));
+    expect(s.vaultPath).toMatch(/brain-vault$/);
   });
 });

@@ -55,6 +55,19 @@ async function* streamChat(
   messages: Msg[],
   opts?: { signal?: AbortSignal },
 ): AsyncIterable<StreamEvent> {
+  try {
+    yield* streamInner(cfg, messages, opts);
+  } catch (err) {
+    if (err instanceof ProviderError) throw err;
+    throw new ProviderError(err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function* streamInner(
+  cfg: ProviderConfig,
+  messages: Msg[],
+  opts?: { signal?: AbortSignal },
+): AsyncIterable<StreamEvent> {
   const { system, messages: wire } = toWire(messages);
   const res = await fetch(joinUrl(cfg.baseURL ?? DEFAULT_BASE, "/v1/messages"), {
     method: "POST",
@@ -67,12 +80,16 @@ async function* streamChat(
   }
   const toolAcc = new Map<number, { id: string; name: string; args: string }>();
   let usage: { inputTokens?: number; outputTokens?: number } | undefined;
+  let sawStop = false;
   for await (const line of sseDataLines(res)) {
     let json: any;
     try {
       json = JSON.parse(line);
     } catch {
       throw new ProviderError("unexpected response format");
+    }
+    if (json.type === "error") {
+      throw new ProviderError(json.error?.message ?? "provider error");
     }
     if (json.type === "content_block_start" && json.content_block?.type === "tool_use") {
       toolAcc.set(json.index ?? 0, {
@@ -91,9 +108,11 @@ async function* streamChat(
         outputTokens: json.usage.output_tokens ?? usage?.outputTokens,
       };
     } else if (json.type === "message_stop") {
+      sawStop = true;
       break;
     }
   }
+  if (!sawStop) throw new ProviderError("unexpected response format");
   for (const t of toolAcc.values()) {
     yield { type: "tool_call", id: t.id, name: t.name, arguments: t.args };
   }

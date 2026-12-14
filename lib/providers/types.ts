@@ -63,6 +63,7 @@ export async function* sseDataLines(res: Response): AsyncIterable<string> {
     const tail = buffer.trim();
     if (tail.startsWith("data:")) yield tail.slice(5).trim();
   } finally {
+    await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }

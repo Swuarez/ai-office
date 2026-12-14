@@ -11,7 +11,7 @@ export type ProviderKind = "anthropic" | "openai_compatible";
 
 function defaults(): PublicSettings {
   return {
-    vaultPath: process.env.AI_OFFICE_VAULT ?? join(process.cwd(), "brain-vault"),
+    vaultPath: process.env.AI_OFFICE_VAULT?.trim() || join(process.cwd(), "brain-vault"),
     workspacePath: join(process.cwd(), "workspace"),
     maxStepsPerTask: 12,
   };

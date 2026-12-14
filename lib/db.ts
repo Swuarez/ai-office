@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 export type Db = InstanceType<typeof Database>;
 
 export function dbPath(): string {
-  return process.env.AI_OFFICE_DB ?? join(process.cwd(), "data", "ai-office.db");
+  return process.env.AI_OFFICE_DB?.trim() || join(process.cwd(), "data", "ai-office.db");
 }
 
 const MIGRATIONS = [
@@ -32,6 +32,7 @@ export function openDb(path: string = dbPath()): Db {
   }
   const db = new Database(path);
   db.pragma("journal_mode = WAL");
+  db.pragma("busy_timeout = 5000");
   for (const sql of MIGRATIONS) db.exec(sql);
   return db;
 }

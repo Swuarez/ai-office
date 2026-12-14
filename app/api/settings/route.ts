@@ -26,6 +26,9 @@ export async function PUT(req: Request) {
   } catch {
     return NextResponse.json({ error: "invalid JSON" }, { status: 400 });
   }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "body must be a JSON object" }, { status: 400 });
+  }
   for (const key of ["vaultPath", "workspacePath"] as const) {
     const v = body[key];
     if (v !== undefined && (typeof v !== "string" || v.trim() === "")) {

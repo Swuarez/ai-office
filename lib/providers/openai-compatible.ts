@@ -35,6 +35,19 @@ async function* streamChat(
   messages: Msg[],
   opts?: { signal?: AbortSignal },
 ): AsyncIterable<StreamEvent> {
+  try {
+    yield* streamInner(cfg, messages, opts);
+  } catch (err) {
+    if (err instanceof ProviderError) throw err;
+    throw new ProviderError(err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function* streamInner(
+  cfg: ProviderConfig,
+  messages: Msg[],
+  opts?: { signal?: AbortSignal },
+): AsyncIterable<StreamEvent> {
   const res = await fetch(joinUrl(cfg.baseURL ?? DEFAULT_BASE, "/chat/completions"), {
     method: "POST",
     signal: opts?.signal,
@@ -49,13 +62,17 @@ async function* streamChat(
   }
   const toolAcc = new Map<number, { id: string; name: string; args: string }>();
   let usage: StreamEvent & { type: "done" } | undefined;
+  let sawDone = false;
   for await (const line of sseDataLines(res)) {
-    if (line === "[DONE]") break;
+    if (line === "[DONE]") { sawDone = true; break; }
     let json: any;
     try {
       json = JSON.parse(line);
     } catch {
       throw new ProviderError("unexpected response format");
+    }
+    if (json.error) {
+      throw new ProviderError(json.error.message ?? "provider error");
     }
     const delta = json.choices?.[0]?.delta;
     if (typeof delta?.content === "string" && delta.content) {
@@ -76,6 +93,7 @@ async function* streamChat(
       };
     }
   }
+  if (!sawDone) throw new ProviderError("unexpected response format");
   for (const t of toolAcc.values()) {
     yield { type: "tool_call", id: t.id, name: t.name, arguments: t.args };
   }

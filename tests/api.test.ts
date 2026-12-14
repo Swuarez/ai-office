@@ -85,4 +85,16 @@ describe("settings routes", () => {
     const json = JSON.parse(await res.text());
     expect(json.settings.maxStepsPerTask).toBe(7);
   });
+
+  it("PUT rejects null and array bodies with 400", async () => {
+    tempDbEnv();
+    for (const body of ["null", "[1,2]", '"str"']) {
+      const res = await putSettingsRoute(new Request("http://x/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body,
+      }));
+      expect(res.status).toBe(400);
+    }
+  });
 });

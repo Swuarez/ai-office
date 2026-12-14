@@ -67,4 +67,83 @@ describe("anthropic adapter", () => {
     expect(evs.filter(e => e.type === "text").map(e => e.delta).join("")).toBe("Hi");
     expect(evs.at(-1).type).toBe("done");
   });
+
+  it("rejects a non-SSE 200 body", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>landing</html>", { status: 200 })));
+    await expect(collect(anthropicAdapter.streamChat(
+      { kind: "anthropic", apiKey: "k", model: "m" },
+      [{ role: "user", content: "hi" }]))).rejects.toMatchObject({ name: "ProviderError" });
+  });
+
+  it("rejects a truncated stream with no message_stop", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse([
+      'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}',
+    ])));
+    await expect(collect(anthropicAdapter.streamChat(
+      { kind: "anthropic", apiKey: "k", model: "m" },
+      [{ role: "user", content: "hi" }]))).rejects.toMatchObject({ name: "ProviderError" });
+  });
+
+  it("rejects an anthropic error event", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse([
+      'data: {"type":"error","error":{"message":"Overloaded"}}',
+    ])));
+    await expect(collect(anthropicAdapter.streamChat(
+      { kind: "anthropic", apiKey: "k", model: "m" },
+      [{ role: "user", content: "hi" }]))).rejects.toMatchObject({ name: "ProviderError" });
+  });
+});
+
+describe("adapter failure shapes", () => {
+  it("openai rejects a non-SSE 200 body", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>landing</html>", { status: 200 })));
+    await expect(collect(openaiCompatibleAdapter.streamChat(
+      { kind: "openai_compatible", apiKey: "k", model: "m" },
+      [{ role: "user", content: "hi" }]))).rejects.toMatchObject({ name: "ProviderError" });
+  });
+
+  it("openai rejects a truncated stream with no [DONE]", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse([
+      'data: {"choices":[{"delta":{"content":"Hi"}}]}',
+    ])));
+    await expect(collect(openaiCompatibleAdapter.streamChat(
+      { kind: "openai_compatible", apiKey: "k", model: "m" },
+      [{ role: "user", content: "hi" }]))).rejects.toMatchObject({ name: "ProviderError" });
+  });
+
+  it("openai rejects an error chunk", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse([
+      'data: {"error":{"message":"boom"}}',
+      "data: [DONE]",
+    ])));
+    await expect(collect(openaiCompatibleAdapter.streamChat(
+      { kind: "openai_compatible", apiKey: "k", model: "m" },
+      [{ role: "user", content: "hi" }]))).rejects.toMatchObject({ name: "ProviderError" });
+  });
+
+  it("wraps network failures in ProviderError", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
+    await expect(collect(openaiCompatibleAdapter.streamChat(
+      { kind: "openai_compatible", apiKey: "k", model: "m" },
+      [{ role: "user", content: "hi" }]))).rejects.toMatchObject({ name: "ProviderError" });
+  });
+
+  it("cancels the underlying stream when the consumer breaks early", async () => {
+    const enc = new TextEncoder();
+    let cancelled = false;
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"Hi"}}]}\n'));
+      },
+      cancel() { cancelled = true; },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 200 })));
+    for await (const ev of openaiCompatibleAdapter.streamChat(
+      { kind: "openai_compatible", apiKey: "k", model: "m" },
+      [{ role: "user", content: "hi" }])) {
+      if (ev.type === "text") break;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+    expect(cancelled).toBe(true);
+  });
 });
