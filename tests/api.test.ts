@@ -1,0 +1,88 @@
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openDb } from "../lib/db";
+import {
+  createProvider,
+  resolveConfig,
+  toPublicProvider,
+  getProvider,
+} from "../lib/providers/store";
+import { GET as getSettingsRoute, PUT as putSettingsRoute } from "../app/api/settings/route";
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("provider store", () => {
+  it("env key overrides stored key", () => {
+    vi.stubEnv("OPENAI_API_KEY", "env-key");
+    const db = openDb(":memory:");
+    const row = createProvider(db, { name: "x", kind: "openai_compatible", apiKey: "db-key", defaultModel: "m" });
+    expect(resolveConfig(db, row).apiKey).toBe("env-key");
+    db.close();
+  });
+
+  it("public provider never exposes the key", () => {
+    const db = openDb(":memory:");
+    const row = createProvider(db, { name: "x", kind: "anthropic", apiKey: "secret-123", defaultModel: "m" });
+    const pub = toPublicProvider(db, row) as any;
+    expect(pub.hasKey).toBe(true);
+    expect(JSON.stringify(pub)).not.toContain("secret-123");
+    expect(pub.apiKey).toBeUndefined();
+    db.close();
+  });
+
+  it("round-trips a provider row", () => {
+    const db = openDb(":memory:");
+    const row = createProvider(db, { name: "p", kind: "anthropic", baseURL: "https://x.test", defaultModel: "claude-x" });
+    expect(getProvider(db, row.id)?.defaultModel).toBe("claude-x");
+    expect(getProvider(db, "nope")).toBeUndefined();
+    db.close();
+  });
+});
+
+describe("settings routes", () => {
+  function tempDbEnv() {
+    const p = join(mkdtempSync(join(tmpdir(), "aoff-api-")), "db.sqlite");
+    vi.stubEnv("AI_OFFICE_DB", p);
+    return p;
+  }
+
+  it("GET returns settings + providers without key material", async () => {
+    const p = tempDbEnv();
+    const db = openDb(p);
+    createProvider(db, { name: "x", kind: "anthropic", apiKey: "route-secret", defaultModel: "m" });
+    db.close();
+    const res = await getSettingsRoute();
+    const body = await res.text();
+    expect(res.status).toBe(200);
+    expect(body).not.toContain("route-secret");
+    const json = JSON.parse(body);
+    expect(json.settings.maxStepsPerTask).toBe(12);
+    expect(json.providers[0].hasKey).toBe(true);
+  });
+
+  it("PUT rejects blank vaultPath with 400 and keeps stored value", async () => {
+    tempDbEnv();
+    const bad = await putSettingsRoute(new Request("http://x/api/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ vaultPath: "" }),
+    }));
+    expect(bad.status).toBe(400);
+    const after = JSON.parse(await (await getSettingsRoute()).text());
+    expect(after.settings.vaultPath).toMatch(/brain-vault$/);
+  });
+
+  it("PUT saves valid settings", async () => {
+    tempDbEnv();
+    const res = await putSettingsRoute(new Request("http://x/api/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ maxStepsPerTask: 7 }),
+    }));
+    expect(res.status).toBe(200);
+    const json = JSON.parse(await res.text());
+    expect(json.settings.maxStepsPerTask).toBe(7);
+  });
+});
