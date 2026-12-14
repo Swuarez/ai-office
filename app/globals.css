@@ -137,3 +137,40 @@ body { background: var(--bg); color: var(--text); font-family: Inter, system-ui,
 .ttool { color: var(--sky); font-family: "JetBrains Mono", monospace; font-size: 12px; }
 .tres { color: var(--muted); }
 .detail .dfoot { margin-top: auto; padding-top: 14px; display: flex; gap: 8px; }
+
+/* brain */
+.brainwrap { position: absolute; inset: 0; }
+.brainwrap canvas { display: block; }
+.regionpanel { position: absolute; right: 16px; top: 64px; width: 215px; padding: 13px 12px; z-index: 5; }
+.regionpanel h5 { font-size: 11px; color: var(--faint); font-weight: 500; margin-bottom: 8px; }
+.regionrow { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 7px; border-radius: 9px; font-size: 12.5px; color: var(--muted); text-align: left; background: none; border: 0; cursor: pointer; font-family: inherit; }
+.regionrow:hover { background: var(--panel2); color: var(--text); }
+.regionrow .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.regionrow.dimmed { opacity: .42; }
+.regionrow.dimmed .dot { background: #555555 !important; }
+.crumb .sep { width: 1px; background: var(--line); margin: 4px 2px; }
+
+/* agents */
+.agentgrid { position: absolute; inset: 70px 16px 96px; display: grid; grid-template-columns: 300px 1fr 300px; gap: 14px; }
+.colcards { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+.cardhead { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+.cardhead h3 { font-size: 14px; font-weight: 600; }
+.cardhead .faint { margin-left: auto; font-size: 11.5px; }
+.hicon { width: 26px; height: 26px; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; }
+.actrow { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: rgba(255,255,255,.015); }
+.actrow p { font-size: 13px; font-weight: 500; }
+.actrow .dur { margin-left: auto; font-size: 11.5px; color: var(--faint); }
+.bars { display: flex; align-items: flex-end; gap: 5px; height: 56px; padding: 0 4px; }
+.bars span { flex: 1; background: rgba(255,255,255,.22); border-radius: 3px 3px 0 0; min-height: 6px; }
+.bars span.amber { background: var(--amber); }
+.orbwrap { position: relative; display: flex; align-items: center; justify-content: center; }
+.orb.big { width: 230px; height: 230px; box-shadow: 0 0 60px rgba(120,160,255,.45); position: relative; }
+.orb.big::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background-image: radial-gradient(circle, rgba(255,255,255,.6) 1px, transparent 1.7px); background-size: 9px 9px; opacity: .45; }
+.orbit { position: absolute; left: 50%; top: 44%; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line); color: var(--text); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; transform: rotate(var(--a)) translateX(var(--r)) rotate(calc(-1 * var(--a))); }
+.orbcap { position: absolute; left: 50%; transform: translateX(-50%); bottom: 6%; width: 340px; text-align: center; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+.agentrow { display: flex; align-items: center; gap: 11px; padding: 8px 2px; }
+.agentrow p { font-size: 13px; font-weight: 500; }
+.agentrow .chip { margin-left: auto; }
+.ministat { display: flex; align-items: center; gap: 9px; font-size: 13px; padding: 7px 2px; }
+.ministat .dot { width: 7px; height: 7px; border-radius: 50%; }
+.ministat p { margin-left: auto; color: var(--faint); font-size: 12px; }
