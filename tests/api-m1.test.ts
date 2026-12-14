@@ -11,6 +11,8 @@ import { POST as postTask, GET as getTasks } from "../app/api/tasks/route";
 import { GET as getTaskDetail } from "../app/api/tasks/[id]/route";
 import { POST as postFollowup } from "../app/api/tasks/[id]/followup/route";
 import { POST as postCancel } from "../app/api/tasks/[id]/cancel/route";
+import { GET as getEvents } from "../app/api/events/route";
+import { emitOfficeEvent } from "../lib/events";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -114,8 +116,7 @@ describe("M1 API routes", () => {
     expect(["queued", "assigned", "working", "failed"]).toContain(json.status); // rerun may fail fast (no provider)
   });
 
-  it("cancel on a queued task finalizes cancelled", async () => {
-    const db = openDb();
+  it("cancel on a queued task finalizes cancelled", async () => {    const db = openDb();
     const room = getRoomBySlug(db, "coding")!;
     const t = createTask(db, { roomId: room.id, title: "cancel-queued" });
     db.close();
@@ -126,5 +127,19 @@ describe("M1 API routes", () => {
     const db2 = openDb();
     expect(getTask(db2, t.id)?.status).toBe("cancelled");
     db2.close();
+  });
+
+  it("SSE endpoint sends named office events clients listen for", async () => {
+    const res = await getEvents(new Request("http://x/api/events"));
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    const reader = res.body!.getReader();
+    const dec = new TextDecoder();
+    const first = dec.decode((await reader.read()).value);
+    expect(first).toContain(": connected");
+    emitOfficeEvent({ type: "task.updated", taskId: "abc", roomId: "r1" });
+    const second = dec.decode((await reader.read()).value);
+    expect(second).toContain("event: office");
+    expect(second).toContain('"taskId":"abc"');
+    await reader.cancel();
   });
 });

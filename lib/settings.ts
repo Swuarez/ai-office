@@ -5,6 +5,7 @@ export type PublicSettings = {
   vaultPath: string;
   workspacePath: string;
   maxStepsPerTask: number;
+  maxTokensPerTask: number;
 };
 
 export type ProviderKind = "anthropic" | "openai_compatible";
@@ -14,10 +15,12 @@ function defaults(): PublicSettings {
     vaultPath: process.env.AI_OFFICE_VAULT?.trim() || join(process.cwd(), "brain-vault"),
     workspacePath: join(process.cwd(), "workspace"),
     maxStepsPerTask: 12,
+    maxTokensPerTask: 250000,
   };
 }
 
-const KEYS: (keyof PublicSettings)[] = ["vaultPath", "workspacePath", "maxStepsPerTask"];
+const KEYS: (keyof PublicSettings)[] = ["vaultPath", "workspacePath", "maxStepsPerTask", "maxTokensPerTask"];
+const NUMERIC_KEYS = new Set<keyof PublicSettings>(["maxStepsPerTask", "maxTokensPerTask"]);
 
 export function getSettings(db: Db): PublicSettings {
   const out = defaults();
@@ -26,11 +29,11 @@ export function getSettings(db: Db): PublicSettings {
   for (const row of rows) {
     if (!KEYS.includes(row.key as keyof PublicSettings)) continue;
     const k = row.key as keyof PublicSettings;
-    if (k === "maxStepsPerTask") {
+    if (NUMERIC_KEYS.has(k)) {
       const n = Number(row.value);
-      if (Number.isFinite(n)) out.maxStepsPerTask = n;
+      if (Number.isFinite(n)) (out as Record<string, unknown>)[k] = n;
     } else {
-      out[k] = row.value;
+      (out as unknown as Record<string, unknown>)[k] = row.value;
     }
   }
   return out;

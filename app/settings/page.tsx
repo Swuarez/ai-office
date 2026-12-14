@@ -7,6 +7,7 @@ type PublicSettings = {
   vaultPath: string;
   workspacePath: string;
   maxStepsPerTask: number;
+  maxTokensPerTask: number;
 };
 
 type PublicProvider = {
@@ -24,7 +25,7 @@ type TestState = { busy: boolean; result?: { ok: boolean; latencyMs: number; err
 
 export default function SettingsPage() {
   const [payload, setPayload] = useState<Payload | null>(null);
-  const [form, setForm] = useState<PublicSettings>({ vaultPath: "", workspacePath: "", maxStepsPerTask: 12 });
+  const [form, setForm] = useState<PublicSettings>({ vaultPath: "", workspacePath: "", maxStepsPerTask: 12, maxTokensPerTask: 250000 });
   const [saveError, setSaveError] = useState<string | null>(null);
   const [tests, setTests] = useState<Record<string, TestState>>({});
   const [newProvider, setNewProvider] = useState({
@@ -130,6 +131,11 @@ export default function SettingsPage() {
             <label className={labelCls} htmlFor="maxSteps">Max steps per task</label>
             <input id="maxSteps" type="number" min={1} className={inputCls} value={form.maxStepsPerTask}
               onChange={(e) => setForm({ ...form, maxStepsPerTask: Number(e.target.value) })} />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="maxTokens">Max tokens per task run</label>
+            <input id="maxTokens" type="number" min={1} className={inputCls} value={form.maxTokensPerTask}
+              onChange={(e) => setForm({ ...form, maxTokensPerTask: Number(e.target.value) })} />
           </div>
           {saveError && <p className="text-sm text-red-400">{saveError}</p>}
           <button type="submit" className="rounded bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500">

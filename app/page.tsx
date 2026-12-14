@@ -26,7 +26,7 @@ export default function Home() {
     }
     void load();
     const es = new EventSource("/api/events");
-    es.onmessage = () => { void load(); };
+    es.addEventListener("office", () => { void load(); });
     return () => { alive = false; es.close(); };
   }, []);
 

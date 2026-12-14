@@ -41,6 +41,12 @@ export async function PUT(req: Request) {
     }
     patch.maxStepsPerTask = body.maxStepsPerTask;
   }
+  if (body.maxTokensPerTask !== undefined) {
+    if (typeof body.maxTokensPerTask !== "number" || !Number.isInteger(body.maxTokensPerTask) || body.maxTokensPerTask <= 0) {
+      return NextResponse.json({ error: "maxTokensPerTask must be a positive integer" }, { status: 400 });
+    }
+    patch.maxTokensPerTask = body.maxTokensPerTask;
+  }
   const db = getDb();
   setSettings(db, patch);
   return NextResponse.json(payload());

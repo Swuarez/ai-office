@@ -15,8 +15,12 @@ function isPrivateIpv4(host: string): boolean {
   if (a === 127) return true;
   if (a === 0) return true;
   if (a === 192 && b === 168) return true;
+  if (a === 192 && b === 0) return true; // 192.0.0.0/24 (incl. 192.0.0.170 NAT64 well-known)
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10 (cloud metadata 100.100.100.200)
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 169 && b === 254) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking 198.18.0.0/15
+  if (a >= 224) return true; // multicast 224/4 + reserved 240/4 (incl. 255.255.255.255)
   return false;
 }
 
@@ -100,12 +104,13 @@ async function executeWebFetch(args: Record<string, unknown>, ctx: ToolContext):
   } catch {
     return toolError(`invalid URL: ${urlStr}`);
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return toolError(`unsupported URL scheme: ${url.protocol}`);
-  }
-  if (isBlockedHost(url.hostname)) {
-    return toolError(`refusing to fetch private/loopback address: ${url.hostname}`);
-  }
+  const validate = (u: URL): string | undefined => {
+    if (u.protocol !== "http:" && u.protocol !== "https:") return `unsupported URL scheme: ${u.protocol}`;
+    if (isBlockedHost(u.hostname)) return `refusing to fetch private/loopback address: ${u.hostname}`;
+    return undefined;
+  };
+  const bad = validate(url);
+  if (bad) return toolError(bad);
   const cached = ctx.urlCache.get(urlStr);
   if (cached !== undefined) {
     return { content: `(cached) ${cached}` };
@@ -116,26 +121,55 @@ async function executeWebFetch(args: Record<string, unknown>, ctx: ToolContext):
     : AbortSignal.timeout(TIMEOUT_MS);
   const headers = { "user-agent": "AI-Office/0.1", accept: "text/html, text/plain;q=0.9, text/markdown;q=0.9" };
 
+  // Manual redirects (max 5 hops), re-validating scheme + host on every hop,
+  // so a public URL cannot bounce the fetch onto a private address.
+  const fetchChain = async (start: URL): Promise<Response> => {
+    let current = start;
+    for (let hop = 0; ; hop++) {
+      const res = await fetch(current, { headers, signal, redirect: "manual" });
+      if (![301, 302, 303, 307, 308].includes(res.status)) return res;
+      const location = res.headers.get("location");
+      await res.body?.cancel().catch(() => {});
+      if (!location) return res;
+      if (hop >= 5) throw new Error("too many redirects");
+      const next = new URL(location, current);
+      const badNext = validate(next);
+      if (badNext) throw new Error(`refusing redirect: ${badNext}`);
+      current = next;
+    }
+  };
+
   let res: Response;
   try {
-    res = await fetch(url, { headers, signal, redirect: "follow" });
-    if ((res.status === 429 || res.status === 503)) {
+    res = await fetchChain(url);
+    if (res.status === 429 || res.status === 503) {
       const delay = parseRetryAfterMs(res.headers.get("retry-after"));
       await res.body?.cancel().catch(() => {});
       if (delay > 0) await sleep(delay);
-      res = await fetch(url, { headers, signal, redirect: "follow" });
+      res = await fetchChain(url);
     }
   } catch (err) {
     return toolError(`fetch failed: ${err instanceof Error ? err.message : String(err)}`);
   }
 
   if (!res.ok) {
-    const snippet = (await readCapped(res)).text.slice(0, 200);
+    let snippet = "";
+    try {
+      snippet = (await readCapped(res)).text.slice(0, 200);
+    } catch {
+      snippet = "";
+    }
     return toolError(`HTTP ${res.status} from ${urlStr}${snippet ? `: ${snippet}` : ""}`);
   }
 
   const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
-  const { text, truncated } = await readCapped(res);
+  let text: string;
+  let truncated: boolean;
+  try {
+    ({ text, truncated } = await readCapped(res));
+  } catch (err) {
+    return toolError(`fetch failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
   let content: string;
   if (contentType.includes("text/html")) {
     content = extractReadableHtml(text);

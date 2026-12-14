@@ -205,8 +205,7 @@ describe("orchestrator runTask", () => {
     db.close();
   });
 
-  it("explicit-agent task starts via kickRoom (assigned-creation regression)", async () => {
-    const { db, room, agent, newTask } = setup();
+  it("explicit-agent task starts via kickRoom (assigned-creation regression)", async () => {    const { db, room, agent, newTask } = setup();
     const t = newTask("preset agent", agent.id);
     expect(t.status).toBe("queued");
     const fake = fakeAdapter([[{ type: "text", delta: "preset done" }]]);
@@ -215,4 +214,65 @@ describe("orchestrator runTask", () => {
     expect(getTask(db, t.id)?.result).toBe("preset done");
     db.close();
   });
+
+  it("token budget breach fails the run before executing tools", async () => {
+    const { db, agent, newTask } = setup();
+    setSettings(db, { maxTokensPerTask: 10 });
+    const t = newTask("expensive", agent.id);
+    const fake = fakeAdapter([
+      [
+        { type: "tool_call", id: "c1", name: "task_note", arguments: '{"text":"hi"}' },
+        { type: "done", usage: { inputTokens: 8, outputTokens: 5 } },
+      ],
+    ]);
+    await runTask(db, t.id, { adapterFor: () => fake.adapter });
+    const failed = getTask(db, t.id)!;
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toMatch(/token budget/);
+    expect(listEvents(db, t.id).some((e) => e.kind === "tool_result")).toBe(false);
+    db.close();
+  });
+
+  it("truncates oversized tool results fed to the model", async () => {
+    const { db, agent, newTask } = setup();
+    const ws = getSettingsWs(db);
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(join(ws, "big.txt"), Array.from({ length: 3000 }, (_, i) => `line ${i} ${"x".repeat(20)}`).join("\n"));
+    const t = newTask("read big", agent.id);
+    const fake = fakeAdapter([
+      [{ type: "tool_call", id: "c1", name: "file_read", arguments: '{"path":"big.txt"}' }],
+      [{ type: "text", delta: "done" }],
+    ]);
+    await runTask(db, t.id, { adapterFor: () => fake.adapter });
+    expect(getTask(db, t.id)?.status).toBe("done");
+    const toolMsg = fake.calls[1].find((m) => m.role === "tool")!;
+    expect(toolMsg.content.length).toBeLessThan(40000);
+    expect(toolMsg.content).toContain("[truncated");
+    db.close();
+  });
+
+  it("more than 8 tool calls in one step: excess get error results, run continues", async () => {
+    const { db, agent, newTask } = setup();
+    const t = newTask("many calls", agent.id);
+    const nine = Array.from({ length: 9 }, (_, i) => ({
+      type: "tool_call" as const,
+      id: `c${i}`,
+      name: "task_note",
+      arguments: '{"text":"n"}',
+    }));
+    const fake = fakeAdapter([nine, [{ type: "text", delta: "ok" }]]);
+    await runTask(db, t.id, { adapterFor: () => fake.adapter });
+    expect(getTask(db, t.id)?.status).toBe("done");
+    const results = listEvents(db, t.id).filter((e) => e.kind === "tool_result");
+    expect(results).toHaveLength(9);
+    expect((results[8].content as any).isError).toBe(true);
+    expect((results[8].content as any).content).toMatch(/too many/);
+    db.close();
+  });
 });
+
+function getSettingsWs(db: ReturnType<typeof setup>["db"]): string {
+  // setup() sets workspacePath via setSettings; read it back through a fresh query
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'workspacePath'").get() as { value: string };
+  return row.value;
+}

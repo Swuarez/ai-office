@@ -109,7 +109,7 @@ export default function RoomPage({ params }: { params: Promise<{ slug: string }>
   useEffect(() => {
     void reload();
     const es = new EventSource("/api/events");
-    es.onmessage = () => { void reload(); };
+    es.addEventListener("office", () => { void reload(); });
     return () => es.close();
   }, [reload]);
 

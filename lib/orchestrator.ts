@@ -121,14 +121,18 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
 
   const settings = getSettings(db);
   const room = getRoom(db, task.roomId);
-  let inputTokens = task.inputTokens ?? 0;
-  let outputTokens = task.outputTokens ?? 0;
+  // Token budget is per run (follow-ups get their own budget, spec §7.2);
+  // stored totals accumulate across runs on the task row.
+  const prevInputTokens = task.inputTokens ?? 0;
+  const prevOutputTokens = task.outputTokens ?? 0;
+  let runInputTokens = 0;
+  let runOutputTokens = 0;
 
   const finalize = (status: "done" | "failed" | "cancelled", patch: { result?: string; error?: string }) => {
     setTaskStatus(db, taskId, status, {
       ...patch,
-      inputTokens: inputTokens || null,
-      outputTokens: outputTokens || null,
+      inputTokens: prevInputTokens + runInputTokens || null,
+      outputTokens: prevOutputTokens + runOutputTokens || null,
     });
     if (status === "failed" && patch.error) recordEvent(db, task, "error", { message: patch.error });
     recordEvent(db, task, "status", { status });
@@ -179,8 +183,8 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
           if (ev.type === "text") textParts.push(ev.delta);
           else if (ev.type === "tool_call") toolCalls.push({ id: ev.id, name: ev.name, arguments: ev.arguments });
           else if (ev.type === "done" && ev.usage) {
-            inputTokens += ev.usage.inputTokens ?? 0;
-            outputTokens += ev.usage.outputTokens ?? 0;
+            runInputTokens += ev.usage.inputTokens ?? 0;
+            runOutputTokens += ev.usage.outputTokens ?? 0;
           }
         }
       } catch (err) {
@@ -193,6 +197,13 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
       }
       if (streamError) {
         finalize("failed", { error: streamError instanceof Error ? streamError.message : String(streamError) });
+        return;
+      }
+
+      const runTokens = runInputTokens + runOutputTokens;
+      const maxTokens = settings.maxTokensPerTask ?? 250000;
+      if (runTokens > maxTokens) {
+        finalize("failed", { error: `token budget exceeded (${runTokens} > ${maxTokens})` });
         return;
       }
 
@@ -236,13 +247,21 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
               urlCache,
               signal: controller.signal,
             };
-            const result = await tool.execute(args, ctx);
-            content = result.content;
-            isError = !!result.isError;
+            try {
+              const result = await tool.execute(args, ctx);
+              content = result.content;
+              isError = !!result.isError;
+            } catch (err) {
+              if (controller.signal.aborted) throw err;
+              content = `tool ${call.name} failed: ${err instanceof Error ? err.message : String(err)}`;
+              isError = true;
+            }
           }
         }
         recordEvent(db, task, "tool_result", { id: call.id, name: call.name, content, isError });
-        messages.push({ role: "tool", content, toolResultId: call.id, isError });
+        const FEED_CAP = 32000;
+        const fed = content.length > FEED_CAP ? content.slice(0, FEED_CAP) + "\n[truncated for model context]" : content;
+        messages.push({ role: "tool", content: fed, toolResultId: call.id, isError });
       }
     }
 

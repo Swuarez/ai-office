@@ -1,10 +1,13 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
 import { dirname, join, resolve, sep } from "node:path";
 import { intArg, strArg, toolError, type ToolContext, type ToolDef, type ToolResult } from "./types";
 
 const MAX_LIST_ENTRIES = 500;
+const MAX_WALK_ENTRIES = 5000;
 const MAX_READ_BYTES = 100 * 1024;
 const MAX_READ_LINES = 2000;
+const MAX_SCAN_BYTES = 16 * 1024 * 1024;
 
 function workspaceReal(workspacePath: string): string {
   const abs = resolve(workspacePath);
@@ -66,7 +69,7 @@ function globToRegExp(glob: string): RegExp {
   return new RegExp("^" + re + "$");
 }
 
-function walkFiles(root: string, out: string[]): void {
+function walkFiles(root: string, out: string[], state: { visited: number; capped: boolean }): void {
   let entries;
   try {
     entries = readdirSync(root, { withFileTypes: true });
@@ -74,8 +77,14 @@ function walkFiles(root: string, out: string[]): void {
     return;
   }
   for (const e of entries) {
+    if (state.capped) return;
+    state.visited++;
+    if (state.visited > MAX_WALK_ENTRIES) {
+      state.capped = true;
+      return;
+    }
     const full = join(root, e.name);
-    if (e.isDirectory()) walkFiles(full, out);
+    if (e.isDirectory()) walkFiles(full, out, state);
     else if (e.isFile()) out.push(full);
   }
 }
@@ -90,7 +99,8 @@ async function executeFileList(args: Record<string, unknown>, ctx: ToolContext):
 
     if (glob) {
       const all: string[] = [];
-      walkFiles(dir, all);
+      const state = { visited: 0, capped: false };
+      walkFiles(dir, all, state);
       const wsReal = workspaceReal(ctx.workspacePath);
       const re = globToRegExp(glob);
       const matches = all
@@ -98,7 +108,9 @@ async function executeFileList(args: Record<string, unknown>, ctx: ToolContext):
         .filter((p) => re.test(p))
         .sort();
       const shown = matches.slice(0, MAX_LIST_ENTRIES);
-      const note = matches.length > MAX_LIST_ENTRIES ? `\n[truncated at ${MAX_LIST_ENTRIES} entries]` : "";
+      let note = "";
+      if (state.capped) note += `\n[truncated: walk stopped at ${MAX_WALK_ENTRIES} entries]`;
+      if (matches.length > MAX_LIST_ENTRIES) note += `\n[truncated at ${MAX_LIST_ENTRIES} entries]`;
       return { content: shown.join("\n") + note };
     }
 
@@ -124,22 +136,67 @@ async function executeFileRead(args: Record<string, unknown>, ctx: ToolContext):
     if (!existsSync(full)) return toolError(`file not found: ${rel}`);
     if (!statSync(full).isFile()) return toolError(`not a file: ${rel}`);
 
-    const buf = readFileSync(full);
-    if (buf.subarray(0, 8192).includes(0)) return toolError(`binary file, refusing to read: ${rel}`);
+    const fd = openSync(full, "r");
+    try {
+      const head = Buffer.alloc(8192);
+      const headBytes = readSync(fd, head, 0, head.length, 0);
+      if (head.subarray(0, headBytes).includes(0)) return toolError(`binary file, refusing to read: ${rel}`);
 
-    const lines = buf.toString("utf8").split("\n");
-    const selected = lines.slice(offset - 1, offset - 1 + limit);
-    const out: string[] = [];
-    let bytes = 0;
-    let truncated = false;
-    for (let i = 0; i < selected.length; i++) {
-      const line = `${offset + i}|${selected[i]}`;
-      bytes += Buffer.byteLength(line) + 1;
-      if (bytes > MAX_READ_BYTES) { truncated = true; break; }
-      out.push(line);
+      // Bounded scan: read in chunks, stop as soon as the requested window
+      // is collected; refuse files needing >16MB of scan to reach it.
+      const decoder = new StringDecoder("utf8");
+      const chunk = Buffer.alloc(256 * 1024);
+      const out: string[] = [];
+      let bytes = 0;
+      let scanned = 0;
+      let lineNo = 0;
+      let leftover = "";
+      let eof = false;
+      let truncated = false;
+      let pos = 0;
+      while (!eof && out.length < limit) {
+        const n = readSync(fd, chunk, 0, chunk.length, pos);
+        if (n === 0) { eof = true; break; }
+        pos += n;
+        scanned += n;
+        if (scanned > MAX_SCAN_BYTES) {
+          return toolError(`file too large to scan (16MB limit): ${rel}`);
+        }
+        leftover += decoder.write(chunk.subarray(0, n));
+        let idx: number;
+        while ((idx = leftover.indexOf("\n")) >= 0 && out.length < limit) {
+          const line = leftover.slice(0, idx);
+          leftover = leftover.slice(idx + 1);
+          lineNo++;
+          if (lineNo >= offset) {
+            const numbered = `${lineNo}|${line}`;
+            bytes += Buffer.byteLength(numbered) + 1;
+            if (bytes > MAX_READ_BYTES) { truncated = true; break; }
+            out.push(numbered);
+          }
+        }
+        if (truncated) break;
+      }
+      if (!truncated && !eof) {
+        // stopped because limit reached before EOF
+        truncated = true;
+        // exact-EOF edge: if the last line landed exactly at EOF, no note needed;
+        // probe one more byte to decide
+        if (pos >= statSync(full).size) truncated = false;
+      }
+      if (!truncated && eof && leftover.length > 0) {
+        // final unterminated line
+        lineNo++;
+        if (lineNo >= offset && out.length < limit) {
+          const numbered = `${lineNo}|${leftover}`;
+          if (bytes + Buffer.byteLength(numbered) + 1 <= MAX_READ_BYTES) out.push(numbered);
+          else truncated = true;
+        }
+      }
+      return { content: out.join("\n") + (truncated ? "\n[truncated]" : "") };
+    } finally {
+      closeSync(fd);
     }
-    if (offset - 1 + limit < lines.length) truncated = true;
-    return { content: out.join("\n") + (truncated ? "\n[truncated]" : "") };
   } catch (err) {
     return toolError(err instanceof Error ? err.message : String(err));
   }

@@ -1,5 +1,6 @@
 node_modules/
 .next/
+*.tsbuildinfo
 data/*.db*
 .env*
 !.env.example

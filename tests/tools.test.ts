@@ -62,20 +62,38 @@ describe("file tools", () => {
     expect(traversal.content).not.toContain("secret");
   });
 
-  it("file_read refuses symlinked escapes when symlinks are available", async () => {
+  it("file_read refuses symlinked escapes via a directory junction", async () => {
     const { root, ws, ctx } = fixture();
-    let made = false;
-    try {
-      symlinkSync(join(root, "outside.txt"), join(ws, "link.txt"));
-      made = true;
-    } catch {
-      made = false;
-    }
-    if (!made) return; // Windows without symlink privilege: skip silently
-    const res = await fileReadTool.execute({ path: "link.txt" }, ctx);
+    mkdirSync(join(root, "outsideDir"), { recursive: true });
+    writeFileSync(join(root, "outsideDir", "secret.txt"), "secret\n");
+    // Windows junctions need no elevation and resolve like symlinks.
+    symlinkSync(join(root, "outsideDir"), join(ws, "linkdir"), "junction");
+    const res = await fileReadTool.execute({ path: "linkdir/secret.txt" }, ctx);
     expect(res.isError).toBe(true);
-    expect(res.content).not.toContain("secret");
+    expect(res.content).toMatch(/outside workspace/);
   });
+
+  it("file_read handles oversized files with a bounded scan", async () => {
+    const { ws, ctx } = fixture();
+    const chunk = ("x".repeat(99) + "\n").repeat(10000); // ~1MB per chunk
+    const f = join(ws, "big.txt");
+    writeFileSync(f, chunk.repeat(18)); // ~18MB, 180k lines
+    const head = await fileReadTool.execute({ path: "big.txt", offset: 1, limit: 3 }, ctx);
+    expect(head.isError).toBeFalsy();
+    expect(head.content).toContain("1|");
+    const deep = await fileReadTool.execute({ path: "big.txt", offset: 179000, limit: 5 }, ctx);
+    expect(deep.isError).toBe(true);
+    expect(deep.content).toMatch(/too large/i);
+  }, 30000);
+
+  it("file_list glob walk stops at the entry cap with a truncation note", async () => {
+    const { ws, ctx } = fixture();
+    const many = join(ws, "many");
+    mkdirSync(many, { recursive: true });
+    for (let i = 0; i < 5005; i++) writeFileSync(join(many, `f${i}.txt`), "");
+    const res = await fileListTool.execute({ glob: "many/*.txt" }, ctx);
+    expect(res.content).toMatch(/walk stopped/);
+  }, 60000);
 
   it("file_list lists entries and honors glob", async () => {
     const { ctx } = fixture();
