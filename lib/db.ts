@@ -68,6 +68,21 @@ const MIGRATIONS = [
      content TEXT NOT NULL,
      created_at TEXT NOT NULL
    )`,
+  `CREATE TABLE IF NOT EXISTS skills (
+     id TEXT PRIMARY KEY,
+     name TEXT UNIQUE NOT NULL,
+     description TEXT,
+     prompt TEXT,
+     tool_allowlist TEXT NOT NULL DEFAULT '[]',
+     default_model TEXT,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS agent_skills (
+     agent_id TEXT NOT NULL REFERENCES agents(id),
+     skill_id TEXT NOT NULL REFERENCES skills(id),
+     PRIMARY KEY (agent_id, skill_id)
+   )`,
 ];
 
 export function openDb(path: string = dbPath()): Db {

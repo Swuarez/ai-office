@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { deleteAgent, getAgent, updateAgent, type UpdateAgentPatch } from "@/lib/agents";
 import { getProvider } from "@/lib/providers/store";
+import { listSkillsForAgent } from "@/lib/skills";
 import { COLOR_RE } from "@/app/api/agents/route";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -11,8 +12,9 @@ export async function GET(_req: Request, { params }: Ctx) {
   const db = getDb();
   const agent = getAgent(db, id);
   if (!agent) return NextResponse.json({ error: "agent not found" }, { status: 404 });
-  // skillIds/mcpTools populated by their stores (Tasks 2–3); empty until then.
-  return NextResponse.json({ agent, skillIds: [], mcpTools: [] });
+  const skillIds = listSkillsForAgent(db, id).map((s) => s.id);
+  // mcpTools populated by the MCP store (Task 3); empty until then.
+  return NextResponse.json({ agent, skillIds, mcpTools: [] });
 }
 
 export async function PATCH(req: Request, { params }: Ctx) {

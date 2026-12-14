@@ -5,6 +5,7 @@ import { openaiCompatibleAdapter } from "./providers/openai-compatible";
 import { getProvider, listProviders, resolveConfig } from "./providers/store";
 import type { ProviderAdapter, ProviderConfig, StreamEvent, ToolCall } from "./providers/types";
 import { getRoom } from "./rooms";
+import { listSkillsForAgent } from "./skills";
 import { getSettings } from "./settings";
 import { appendEvent, claimNextTask, getTask, listEvents, requeueStaleTasks, setTaskStatus, type TaskRow } from "./tasks/store";
 import { getTool, M1_TOOLS } from "./tools";
@@ -151,10 +152,12 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
     recordEvent(db, task, "status", { status: "working" });
     emitTask(db, task, "task.updated");
 
+    const equippedSkills = listSkillsForAgent(db, agent.id);
     const systemPrompt = [
       agent.systemPrompt ?? `You are ${agent.name}, an AI agent.`,
       room?.goal ? `Room goal: ${room.goal}` : "",
-    ].filter(Boolean).join("\n");
+      ...equippedSkills.map((s) => `## Skill: ${s.name}\n${s.prompt ?? ""}`),
+    ].filter(Boolean).join("\n\n");
 
     const messages: import("./providers/types").Msg[] = [
       { role: "system", content: systemPrompt },
@@ -164,7 +167,11 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
     if (digest) messages.push({ role: "user", content: digest });
 
     const urlCache = new Map<string, string>();
-    const toolSpecs = M1_TOOLS.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
+    const skillAllow = new Set<string>();
+    for (const s of equippedSkills) for (const t of s.toolAllowlist) skillAllow.add(t);
+    const builtinTools = skillAllow.size ? M1_TOOLS.filter((t) => skillAllow.has(t.name)) : M1_TOOLS;
+    const builtinNames = new Set(builtinTools.map((t) => t.name));
+    const toolSpecs = builtinTools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
     const maxSteps = Math.max(1, settings.maxStepsPerTask);
 
     for (let step = 1; step <= maxSteps; step++) {
@@ -238,6 +245,9 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
           const tool = getTool(call.name);
           if (!tool) {
             content = `unknown tool: ${call.name}`;
+            isError = true;
+          } else if (!builtinNames.has(call.name)) {
+            content = `tool not available: ${call.name} (filtered by equipped skills)`;
             isError = true;
           } else {
             const ctx: ToolContext = {
