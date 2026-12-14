@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>AgentBot GLB check</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; left: 16px; top: 14px; color: #c9d2e3;
+    font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+    background: rgba(10, 12, 20, 0.72); border: 1px solid rgba(120, 140, 200, 0.25);
+    border-radius: 8px; padding: 10px 12px; white-space: pre;
+  }
+  #hud b { color: #fff; font-weight: 600; }
+  #hud .dim { color: #7b869e; }
+</style>
+</head>
+<body>
+<div id="hud">loading…</div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/tools/glb-check/node_modules/three/build/three.module.js",
+    "three/addons/": "/tools/glb-check/node_modules/three/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+
+const hud = document.getElementById('hud');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(1200, 620);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07070c);
+
+const camera = new THREE.PerspectiveCamera(30, 1200 / 620, 0.05, 60);
+camera.position.set(0, 1.15, 5.2);
+camera.lookAt(0, 0.48, 0);
+
+// lights
+const key = new THREE.DirectionalLight(0xfff3e6, 2.6);
+key.position.set(2.6, 4.2, 3.4);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 0.5;
+key.shadow.camera.far = 18;
+key.shadow.camera.left = -5;
+key.shadow.camera.right = 5;
+key.shadow.camera.top = 4;
+key.shadow.camera.bottom = -2;
+key.shadow.bias = -0.0008;
+scene.add(key);
+
+const fill = new THREE.DirectionalLight(0x9fb6ff, 1.1);
+fill.position.set(-3.4, 1.8, 2.2);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0xbcd0ff, 2.2);
+rim.position.set(0.4, 2.6, -4.0);
+scene.add(rim);
+
+scene.add(new THREE.HemisphereLight(0x223055, 0x05060a, 0.7));
+
+// floor
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(9, 64),
+  new THREE.MeshStandardMaterial({ color: 0x14161f, roughness: 0.55, metalness: 0.0 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// grid of 4 agents
+const CLIPS = ['AN_AgentBot_Idle', 'AN_AgentBot_Walk', 'AN_AgentBot_Work', 'AN_AgentBot_Break'];
+const TINTS = [0xffffff, 0xbddfc9, 0xa9c8ee, 0xf2c3a0];
+const SPACING = 1.18;
+
+const gltf = await new GLTFLoader().loadAsync('/assets/3d/agent_robot_v1_rigged.glb?v=' + Date.now());
+
+const agents = [];
+const mixers = [];
+for (let i = 0; i < CLIPS.length; i++) {
+  const root = cloneSkinned(gltf.scene);
+  root.position.x = (i - (CLIPS.length - 1) / 2) * SPACING;
+  root.traverse((o) => {
+    if (o.isMesh) {
+      o.material = o.material.clone();
+      o.material.color = new THREE.Color(TINTS[i]);
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  scene.add(root);
+  const mixer = new THREE.AnimationMixer(root);
+  const clip = THREE.AnimationClip.findByName(gltf.animations, CLIPS[i]);
+  const action = mixer.clipAction(clip);
+  action.play();
+  mixers.push(mixer);
+  agents.push(root);
+}
+
+const missing = CLIPS.filter((n) => !THREE.AnimationClip.findByName(gltf.animations, n));
+
+// deterministic scrub: pose everything at a chosen time
+window.setTime = (t) => {
+  mixers.forEach((m) => m.setTime(t));
+  renderer.render(scene, camera);
+};
+
+function frame() {
+  const t = performance.now() / 1000;
+  mixers.forEach((m, i) => {
+    m.setTime(t % 2.0);
+  });
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+const duration = (name) => {
+  const c = THREE.AnimationClip.findByName(gltf.animations, name);
+  return c ? c.duration.toFixed(3) + 's / ' + c.tracks.length + ' tracks' : 'MISSING';
+};
+
+hud.innerHTML =
+  '<b>agent_robot_v1_rigged.glb</b>\n' +
+  '<span class="dim">clips loaded:</span> ' + gltf.animations.map((a) => a.name).join(', ') + '\n' +
+  CLIPS.map((n, i) => '  ' + n.replace('AN_AgentBot_', '').padEnd(7) + duration(n)).join('\n') +
+  '\n<span class="dim">tints:</span> white / mint / sky / peach   ' +
+  '<span class="dim">missing:</span> ' + (missing.length ? missing.join(',') : 'none');
+
+window.agentDebug = { gltf, scene, camera, renderer, agents, mixers };
+
+// close-up strip: render one agent at several times and composite
+window.captureStrip = async (index, times, name) => {
+  const W = 460, H = 560;
+  const cv = document.createElement('canvas');
+  cv.width = W * times.length;
+  cv.height = H;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#07070c';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  const prevPos = camera.position.clone();
+  const agent = agents[index];
+  const ax = agent.position.x;
+  agents.forEach((a, j) => { a.visible = j === index; });
+  camera.position.set(ax + 0.75, 0.82, 3.15);
+  camera.lookAt(ax, 0.45, 0);
+  renderer.setSize(W, H);
+
+  for (let i = 0; i < times.length; i++) {
+    mixers.forEach((m) => m.setTime(times[i]));
+    renderer.render(scene, camera);
+    ctx.drawImage(renderer.domElement, i * W, 0);
+  }
+
+  agents.forEach((a) => { a.visible = true; });
+  camera.position.copy(prevPos);
+  camera.lookAt(0, 0.48, 0);
+  renderer.setSize(1200, 620);
+
+  const data = cv.toDataURL('image/png');
+  const r = await fetch('/snap', { method: 'POST', headers: { 'x-snap-name': name }, body: data });
+  return await r.text();
+};
+
+window.setTime(0.9);
+frame();
+</script>
+</body>
+</html>

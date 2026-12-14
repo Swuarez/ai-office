@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Hub deck check</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05060a; overflow: hidden; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; left: 16px; top: 14px; color: #c9d2e3;
+    font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+    background: rgba(10, 12, 20, 0.72); border: 1px solid rgba(120, 140, 200, 0.25);
+    border-radius: 8px; padding: 10px 12px; white-space: pre;
+  }
+  #hud b { color: #fff; font-weight: 600; }
+  #hud .dim { color: #7b869e; }
+</style>
+</head>
+<body>
+<div id="hud">loading…</div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/tools/glb-check/node_modules/three/build/three.module.js",
+    "three/addons/": "/tools/glb-check/node_modules/three/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+
+const hud = document.getElementById('hud');
+const params = new URLSearchParams(location.search);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(1400, 900);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05060a);
+scene.fog = new THREE.FogExp2(0x05060a, 0.028);
+
+const camera = new THREE.PerspectiveCamera(34, 1400 / 900, 0.05, 80);
+camera.position.set(5.6, 4.4, 8.6);
+camera.lookAt(0, 0.15, 0.4);
+
+const key = new THREE.DirectionalLight(0xfff0dd, 2.2);
+key.position.set(4.5, 7.5, 5.0);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 0.5;
+key.shadow.camera.far = 30;
+key.shadow.camera.left = -8;
+key.shadow.camera.right = 8;
+key.shadow.camera.top = 8;
+key.shadow.camera.bottom = -8;
+key.shadow.bias = -0.0006;
+scene.add(key);
+
+const fill = new THREE.DirectionalLight(0x9fb6ff, 0.9);
+fill.position.set(-6, 3.0, 2.5);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0xbcd0ff, 1.8);
+rim.position.set(-1.5, 4.0, -7.5);
+scene.add(rim);
+
+scene.add(new THREE.HemisphereLight(0x1b2745, 0x04050a, 0.55));
+
+const brainGlow = new THREE.PointLight(0x6bffc4, 4.0, 9.0, 1.8);
+brainGlow.position.set(0, 1.35, 0);
+scene.add(brainGlow);
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(16, 96),
+  new THREE.MeshStandardMaterial({ color: 0x07080d, roughness: 0.92, metalness: 0.0 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.002;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const loader = new GLTFLoader();
+const hubGltf = await loader.loadAsync('/assets/3d/office/hub_deck.glb?v=' + Date.now());
+const hub = hubGltf.scene;
+hub.traverse((o) => {
+  if (o.isMesh) {
+    o.castShadow = true;
+    o.receiveShadow = true;
+    if (o.material) {
+      o.material.envMapIntensity = 0.5;
+    }
+  }
+});
+scene.add(hub);
+
+const robotGltf = await loader.loadAsync('/assets/3d/agent_robot_v1_rigged.glb?v=' + Date.now());
+function spawnRobot(tint, x, z, rotY, clipName) {
+  const root = cloneSkinned(robotGltf.scene);
+  root.position.set(x, 0.35, z);
+  root.rotation.y = rotY;
+  root.traverse((o) => {
+    if (o.isMesh) {
+      o.material = o.material.clone();
+      o.material.color = new THREE.Color(tint);
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  scene.add(root);
+  const mixer = new THREE.AnimationMixer(root);
+  const clip = THREE.AnimationClip.findByName(robotGltf.animations, clipName);
+  if (clip) {
+    const action = mixer.clipAction(clip);
+    action.play();
+    mixer.setTime(0.6);
+  }
+  return { root, mixer };
+}
+
+const white = spawnRobot(0xffffff, 2.05, 1.45, Math.atan2(-2.05, -1.45), 'AN_AgentBot_Idle');
+const mint = spawnRobot(0x8ce0bd, 0.0, 4.35, Math.PI, 'AN_AgentBot_Walk');
+
+let tris = 0, meshes = 0;
+hub.traverse((o) => {
+  if (o.isMesh) {
+    meshes++;
+    const g = o.geometry;
+    tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+  }
+});
+const box = new THREE.Box3().setFromObject(hub);
+const size = new THREE.Vector3();
+box.getSize(size);
+const matNames = new Set();
+hub.traverse((o) => { if (o.isMesh && o.material) matNames.add(o.material.name); });
+
+hud.innerHTML =
+  '<b>hub_deck.glb</b>\n' +
+  '<span class="dim">meshes:</span> ' + meshes + '   <span class="dim">tris:</span> ' + Math.round(tris) + '\n' +
+  '<span class="dim">size:</span> ' + size.x.toFixed(2) + ' × ' + size.z.toFixed(2) + ' × ' + size.y.toFixed(2) + ' m\n' +
+  '<span class="dim">materials:</span> ' + matNames.size + '\n' +
+  '<span class="dim">spokes:</span> 135° / 45° / 270°\n' +
+  '<span class="dim">robots:</span> white idle · mint walk (1.0 m)\n' +
+  '<span class="dim">view:</span> app-like overview';
+
+window.hubDebug = { scene, camera, renderer, hub, white, mint, THREE };
+
+let t0 = performance.now();
+function frame() {
+  const t = (performance.now() - t0) / 1000;
+  white.mixer.setTime(t % 3.0);
+  mint.mixer.setTime(t % 0.9333);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+
+window.captureView = async (name, px = 5.6, py = 4.4, pz = 8.6, tx = 0, ty = 0.15, tz = 0.4, w = 1400, h = 900) => {
+  camera.position.set(px, py, pz);
+  camera.lookAt(tx, ty, tz);
+  renderer.setSize(w, h);
+  renderer.render(scene, camera);
+  const data = renderer.domElement.toDataURL('image/png');
+  const r = await fetch('/snap', { method: 'POST', headers: { 'x-snap-name': name }, body: data });
+  renderer.setSize(1400, 900);
+  camera.position.set(5.6, 4.4, 8.6);
+  camera.lookAt(0, 0.15, 0.4);
+  return await r.text();
+};
+
+if (params.get('shot')) {
+  await window.captureView(params.get('shot'));
+}
+</script>
+</body>
+</html>

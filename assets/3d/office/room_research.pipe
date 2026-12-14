@@ -1,0 +1,215 @@
+# AI Office - Research room
+# Sculta-Pipe source. Z-up, meters.
+# Plate top (robot floor) is z=0.382; hub spoke top is z=0.35.
+# Authored with the entry at -Y; the GLB entry faces +Z.
+# 4.2 x 3.7 pod, glass-walled, library wall + reading table + nook.
+
+units("m")
+
+# rounded pod outline, 4.2 x 3.7, corner radius 0.85
+POD = [[2.1,1],[2.071,1.22],[1.9861,1.425],[1.851,1.601],[1.675,1.7361],[1.47,1.821],[1.25,1.85],[-1.25,1.85],[-1.47,1.821],[-1.675,1.7361],[-1.851,1.601],[-1.9861,1.425],[-2.071,1.22],[-2.1,1],[-2.1,-1],[-2.071,-1.22],[-1.9861,-1.425],[-1.851,-1.601],[-1.675,-1.7361],[-1.47,-1.821],[-1.25,-1.85],[1.25,-1.85],[1.47,-1.821],[1.675,-1.7361],[1.851,-1.601],[1.9861,-1.425],[2.071,-1.22],[2.1,-1]]
+RIM = [[2.16,1],[2.129,1.2355],[2.0381,1.455],[1.8935,1.6435],[1.705,1.7881],[1.4855,1.879],[1.25,1.91],[-1.25,1.91],[-1.4855,1.879],[-1.705,1.7881],[-1.8935,1.6435],[-2.0381,1.455],[-2.129,1.2355],[-2.16,1],[-2.16,-1],[-2.129,-1.2355],[-2.0381,-1.455],[-1.8935,-1.6435],[-1.705,-1.7881],[-1.4855,-1.879],[-1.25,-1.91],[1.25,-1.91],[1.4855,-1.879],[1.705,-1.7881],[1.8935,-1.6435],[2.0381,-1.455],[2.129,-1.2355],[2.16,-1]]
+PLATE = [[1.86,0.99],[1.8389,1.1505],[1.7769,1.3],[1.6784,1.4284],[1.55,1.5269],[1.4005,1.5889],[1.24,1.61],[-1.24,1.61],[-1.4005,1.5889],[-1.55,1.5269],[-1.6784,1.4284],[-1.7769,1.3],[-1.8389,1.1505],[-1.86,0.99],[-1.86,-0.99],[-1.8389,-1.1505],[-1.7769,-1.3],[-1.6784,-1.4284],[-1.55,-1.5269],[-1.4005,-1.5889],[-1.24,-1.61],[1.24,-1.61],[1.4005,-1.5889],[1.55,-1.5269],[1.6784,-1.4284],[1.7769,-1.3],[1.8389,-1.1505],[1.86,-0.99]]
+
+# wall band, 0.10 thick, 1.62 door at -Y
+BAND = [[0.81,-1.6],[1.24,-1.6],[1.3979,-1.5792],[1.545,-1.5183],[1.6713,-1.4213],[1.7683,-1.295],[1.8292,-1.1479],[1.85,-0.99],[1.85,0.99],[1.8292,1.1479],[1.7683,1.295],[1.6713,1.4213],[1.545,1.5183],[1.3979,1.5792],[1.24,1.6],[-1.24,1.6],[-1.3979,1.5792],[-1.545,1.5183],[-1.6713,1.4213],[-1.7683,1.295],[-1.8292,1.1479],[-1.85,0.99],[-1.85,-0.99],[-1.8292,-1.1479],[-1.7683,-1.295],[-1.6713,-1.4213],[-1.545,-1.5183],[-1.3979,-1.5792],[-1.24,-1.6],[-0.81,-1.6],[-0.81,-1.5],[-1.24,-1.5],[-1.372,-1.4826],[-1.495,-1.4317],[-1.6006,-1.3506],[-1.6817,-1.245],[-1.7326,-1.122],[-1.75,-0.99],[-1.75,0.99],[-1.7326,1.122],[-1.6817,1.245],[-1.6006,1.3506],[-1.495,1.4317],[-1.372,1.4826],[-1.24,1.5],[1.24,1.5],[1.372,1.4826],[1.495,1.4317],[1.6006,1.3506],[1.6817,1.245],[1.7326,1.122],[1.75,0.99],[1.75,-0.99],[1.7326,-1.122],[1.6817,-1.245],[1.6006,-1.3506],[1.495,-1.4317],[1.372,-1.4826],[1.24,-1.5],[0.81,-1.5]]
+
+# ---- pod --------------------------------------------------------------
+ROOM_Floor = extrude2d(POD, 0, 0.35) | mat("M_Room_Floor", color=(0.185,0.200,0.235), roughness=0.88) | smooth(45)
+
+ROOM_Rim = extrude2d(RIM, 0, 0.41, holes=[POD]) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | bevel('top_rim',0.018,3) | smooth(40)
+
+ROOM_Plate = extrude2d(PLATE, 0.35, 0.382) | mat("M_Room_Plate", color=(0.262,0.285,0.332), roughness=0.62) | bevel('top_rim',0.012,2) | smooth(40)
+
+# ---- entry lip, flush with the spoke deck -----------------------------
+ROOM_Lip = box(1.62,1.10,0.35,z0=0) | bevel('vertical',0.14,4) | move(0,-2.32,0) | mat("M_Room_Floor", color=(0.185,0.200,0.235), roughness=0.88) | smooth(40)
+
+ROOM_Guide = box(0.08,1.20,0.014,z0=0.382) | move(0,-1.19,0) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.06, roughness=0.35) | smooth(30)
+
+ROOM_LipGuide = box(0.08,0.98,0.010,z0=0.352) | move(0,-2.35,0) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.06, roughness=0.35) | smooth(30)
+
+# ---- walls: solid base, glass, cap -----------------------------------
+ROOM_WallBase = extrude2d(BAND, 0.382, 0.64) | mat("M_Room_Wall", color=(0.238,0.258,0.302), roughness=0.84) | smooth(40)
+
+ROOM_WallGlass = extrude2d(BAND, 0.64, 1.42) | mat("M_Room_Glass", color=(0.36,0.52,0.62,0.16), alpha=0.16, roughness=0.10) | smooth(30)
+
+ROOM_WallCap = extrude2d(BAND, 1.42, 1.47) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | bevel('top_rim',0.010,2) | smooth(40)
+
+ROOM_WallPostFL = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(-1.636,-1.386,0)
+ROOM_WallPostFR = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(1.636,-1.386,0)
+ROOM_WallPostBL = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(-1.636,1.386,0)
+ROOM_WallPostBR = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(1.636,1.386,0)
+ROOM_WallPostBack = box(0.07,0.10,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(0,1.55,0)
+ROOM_WallPostDoorL = box(0.07,0.11,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(-0.845,-1.55,0)
+ROOM_WallPostDoorR = box(0.07,0.11,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(0.845,-1.55,0)
+
+ROOM_WallHeader = box(1.76,0.11,0.05,z0=1.42) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(0,-1.55,0)
+
+ROOM_DoorSign = box(0.50,0.012,0.020,z0=1.437) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.2, roughness=0.35) | smooth(20) | move(0,-1.612,0)
+# ---- library wall: bookcase ------------------------------------------
+RES_CaseBack = box(2.60,0.05,1.02,z0=0.382) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | smooth(25) | move(0,1.455,0)
+RES_CaseLeft = box(0.05,0.32,1.02,z0=0.382) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | smooth(25) | move(-1.275,1.32,0)
+RES_CaseRight = box(0.05,0.32,1.02,z0=0.382) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | smooth(25) | move(1.275,1.32,0)
+RES_CaseTop = box(2.60,0.32,0.05,z0=1.352) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | bevel('top_rim',0.008,2) | smooth(25) | move(0,1.32,0)
+RES_CaseBottom = box(2.60,0.32,0.05,z0=0.382) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | smooth(25) | move(0,1.32,0)
+RES_Shelf1 = box(2.50,0.30,0.025,z0=0.720) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | smooth(25) | move(0,1.32,0)
+RES_Shelf2 = box(2.50,0.30,0.025,z0=1.060) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | smooth(25) | move(0,1.32,0)
+
+# ---- books, bottom row ------------------------------------------------
+RES_B1_1 = box(0.055,0.20,0.255,z0=0.432) | mat("M_Res_BookC", color=(0.260,0.300,0.400), roughness=0.88) | smooth(12) | move(-1.18,1.30,0)
+RES_B1_2 = box(0.050,0.20,0.235,z0=0.432) | mat("M_Res_BookA", color=(0.300,0.430,0.350), roughness=0.88) | smooth(12) | move(-1.12,1.30,0)
+RES_B1_3 = box(0.060,0.20,0.265,z0=0.432) | mat("M_Res_BookB", color=(0.620,0.540,0.380), roughness=0.88) | smooth(12) | move(-1.06,1.30,0)
+RES_B1_4 = box(0.045,0.20,0.225,z0=0.432) | mat("M_Res_BookD", color=(0.480,0.280,0.220), roughness=0.88) | smooth(12) | move(-0.985,1.30,0)
+RES_B1_5 = box(0.055,0.20,0.245,z0=0.432) | mat("M_Res_BookE", color=(0.620,0.590,0.500), roughness=0.88) | smooth(12) | move(-0.925,1.30,0)
+RES_B1_6 = box(0.050,0.20,0.215,z0=0.432) | mat("M_Res_BookF", color=(0.200,0.380,0.400), roughness=0.88) | smooth(12) | move(-0.865,1.30,0)
+RES_B1_7 = box(0.240,0.170,0.035,z0=0.432) | mat("M_Res_BookA", color=(0.300,0.430,0.350), roughness=0.88) | smooth(12) | move(-0.420,1.30,0)
+RES_B1_8 = box(0.240,0.170,0.035,z0=0.467) | mat("M_Res_BookC", color=(0.260,0.300,0.400), roughness=0.88) | smooth(12) | move(-0.420,1.30,0)
+RES_B1_9 = box(0.050,0.20,0.235,z0=0.432) | mat("M_Res_BookB", color=(0.620,0.540,0.380), roughness=0.88) | smooth(12) | move(0.72,1.30,0)
+RES_B1_10 = box(0.055,0.20,0.255,z0=0.432) | mat("M_Res_BookD", color=(0.480,0.280,0.220), roughness=0.88) | smooth(12) | move(0.78,1.30,0)
+RES_B1_11 = box(0.045,0.20,0.215,z0=0.432) | mat("M_Res_BookF", color=(0.200,0.380,0.400), roughness=0.88) | smooth(12) | move(0.84,1.30,0)
+RES_B1_12 = box(0.060,0.20,0.245,z0=0.432) | mat("M_Res_BookE", color=(0.620,0.590,0.500), roughness=0.88) | smooth(12) | move(0.90,1.30,0)
+RES_B1_13 = box(0.050,0.20,0.225,z0=0.432) | mat("M_Res_BookA", color=(0.300,0.430,0.350), roughness=0.88) | smooth(12) | move(0.97,1.30,0)
+RES_B1_14 = box(0.055,0.20,0.250,z0=0.432) | mat("M_Res_BookC", color=(0.260,0.300,0.400), roughness=0.88) | smooth(12) | move(1.03,1.30,0)
+
+# ---- books, middle row ------------------------------------------------
+RES_B2_1 = box(0.055,0.20,0.235,z0=0.745) | mat("M_Res_BookE", color=(0.620,0.590,0.500), roughness=0.88) | smooth(12) | move(-1.16,1.30,0)
+RES_B2_2 = box(0.050,0.20,0.255,z0=0.745) | mat("M_Res_BookD", color=(0.480,0.280,0.220), roughness=0.88) | smooth(12) | move(-1.10,1.30,0)
+RES_B2_3 = box(0.060,0.20,0.225,z0=0.745) | mat("M_Res_BookA", color=(0.300,0.430,0.350), roughness=0.88) | smooth(12) | move(-1.04,1.30,0)
+RES_B2_4 = box(0.045,0.20,0.245,z0=0.745) | mat("M_Res_BookC", color=(0.260,0.300,0.400), roughness=0.88) | smooth(12) | move(-0.975,1.30,0)
+RES_B2_5 = box(0.055,0.20,0.215,z0=0.745) | mat("M_Res_BookB", color=(0.620,0.540,0.380), roughness=0.88) | smooth(12) | move(-0.915,1.30,0)
+RES_B2_6 = box(0.240,0.170,0.035,z0=0.745) | mat("M_Res_BookF", color=(0.200,0.380,0.400), roughness=0.88) | smooth(12) | move(-0.400,1.30,0)
+RES_B2_7 = box(0.240,0.170,0.035,z0=0.780) | mat("M_Res_BookB", color=(0.620,0.540,0.380), roughness=0.88) | smooth(12) | move(-0.400,1.30,0)
+RES_B2_8 = box(0.050,0.20,0.235,z0=0.745) | mat("M_Res_BookA", color=(0.300,0.430,0.350), roughness=0.88) | smooth(12) | move(0.52,1.30,0)
+RES_B2_9 = box(0.055,0.20,0.255,z0=0.745) | mat("M_Res_BookC", color=(0.260,0.300,0.400), roughness=0.88) | smooth(12) | move(0.58,1.30,0)
+RES_B2_10 = box(0.045,0.20,0.220,z0=0.745) | mat("M_Res_BookD", color=(0.480,0.280,0.220), roughness=0.88) | smooth(12) | move(0.645,1.30,0)
+RES_B2_11 = box(0.060,0.20,0.240,z0=0.745) | mat("M_Res_BookE", color=(0.620,0.590,0.500), roughness=0.88) | smooth(12) | move(0.705,1.30,0)
+RES_B2_12 = box(0.050,0.20,0.230,z0=0.745) | mat("M_Res_BookF", color=(0.200,0.380,0.400), roughness=0.88) | smooth(12) | move(0.98,1.30,0)
+RES_B2_13 = box(0.055,0.20,0.250,z0=0.745) | mat("M_Res_BookB", color=(0.620,0.540,0.380), roughness=0.88) | smooth(12) | move(1.04,1.30,0)
+RES_B2_14 = box(0.045,0.20,0.215,z0=0.745) | mat("M_Res_BookA", color=(0.300,0.430,0.350), roughness=0.88) | smooth(12) | move(1.10,1.30,0)
+
+# ---- books, top row ---------------------------------------------------
+RES_B3_1 = box(0.055,0.20,0.225,z0=1.085) | mat("M_Res_BookB", color=(0.620,0.540,0.380), roughness=0.88) | smooth(12) | move(-1.12,1.30,0)
+RES_B3_2 = box(0.050,0.20,0.245,z0=1.085) | mat("M_Res_BookF", color=(0.200,0.380,0.400), roughness=0.88) | smooth(12) | move(-1.06,1.30,0)
+RES_B3_3 = box(0.060,0.20,0.210,z0=1.085) | mat("M_Res_BookE", color=(0.620,0.590,0.500), roughness=0.88) | smooth(12) | move(-1.00,1.30,0)
+RES_B3_4 = box(0.045,0.20,0.235,z0=1.085) | mat("M_Res_BookD", color=(0.480,0.280,0.220), roughness=0.88) | smooth(12) | move(-0.935,1.30,0)
+RES_B3_5 = box(0.055,0.20,0.215,z0=1.085) | mat("M_Res_BookA", color=(0.300,0.430,0.350), roughness=0.88) | smooth(12) | move(-0.875,1.30,0)
+RES_B3_6 = box(0.240,0.170,0.035,z0=1.085) | mat("M_Res_BookC", color=(0.260,0.300,0.400), roughness=0.88) | smooth(12) | move(0.050,1.30,0)
+RES_B3_7 = box(0.240,0.170,0.035,z0=1.120) | mat("M_Res_BookE", color=(0.620,0.590,0.500), roughness=0.88) | smooth(12) | move(0.050,1.30,0)
+RES_B3_8 = box(0.050,0.20,0.225,z0=1.085) | mat("M_Res_BookB", color=(0.620,0.540,0.380), roughness=0.88) | smooth(12) | move(0.52,1.30,0)
+RES_B3_9 = box(0.055,0.20,0.245,z0=1.085) | mat("M_Res_BookA", color=(0.300,0.430,0.350), roughness=0.88) | smooth(12) | move(0.58,1.30,0)
+RES_B3_10 = box(0.045,0.20,0.210,z0=1.085) | mat("M_Res_BookF", color=(0.200,0.380,0.400), roughness=0.88) | smooth(12) | move(0.645,1.30,0)
+RES_B3_11 = box(0.060,0.20,0.230,z0=1.085) | mat("M_Res_BookD", color=(0.480,0.280,0.220), roughness=0.88) | smooth(12) | move(0.705,1.30,0)
+RES_B3_12 = box(0.050,0.20,0.220,z0=1.085) | mat("M_Res_BookC", color=(0.260,0.300,0.400), roughness=0.88) | smooth(12) | move(0.96,1.30,0)
+RES_B3_13 = box(0.055,0.20,0.240,z0=1.085) | mat("M_Res_BookE", color=(0.620,0.590,0.500), roughness=0.88) | smooth(12) | move(1.02,1.30,0)
+RES_B3_14 = box(0.045,0.20,0.215,z0=1.085) | mat("M_Res_BookB", color=(0.620,0.540,0.380), roughness=0.88) | smooth(12) | move(1.09,1.30,0)
+
+# ---- reading table ----------------------------------------------------
+RES_TableTop = box(1.80,0.85,0.040,z0=0.782) | mat("M_Res_Table", color=(0.330,0.270,0.220), roughness=0.55) | bevel('top_rim',0.012,2) | smooth(40) | move(0,0.05,0)
+
+RES_TableLegL = box(0.040,0.720,0.400,z0=0.382) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | smooth(20) | move(-0.80,0.05,0)
+RES_TableLegR = box(0.040,0.720,0.400,z0=0.382) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | smooth(20) | move(0.80,0.05,0)
+RES_TableStretcher = box(1.56,0.050,0.050,z0=0.440) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | smooth(20) | move(0,0.05,0)
+
+RES_ChairFA_Seat = box(0.36,0.38,0.030,z0=0.612) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.010,2) | smooth(35) | move(-0.45,-0.52,0)
+RES_ChairFA_Cushion = box(0.34,0.36,0.018,z0=0.642) | mat("M_Res_Cushion", color=(0.340,0.410,0.350), roughness=0.95) | bevel('top_rim',0.008,2) | smooth(30) | move(-0.45,-0.52,0)
+RES_ChairFA_Back = box(0.36,0.030,0.240,z0=0.632) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(35) | move(-0.45,-0.725,0)
+RES_ChairFA_Pad = box(0.30,0.014,0.190,z0=0.672) | mat("M_Res_Cushion", color=(0.340,0.410,0.350), roughness=0.95) | bevel('top_rim',0.006,1) | smooth(30) | move(-0.45,-0.706,0)
+RES_ChairFA_Post = cyl(0.026,0.210,16,z0=0.400) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(-0.45,-0.52,0)
+RES_ChairFA_Foot = cyl(0.15,0.020,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(-0.45,-0.52,0)
+
+RES_ChairFB_Seat = box(0.36,0.38,0.030,z0=0.612) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.010,2) | smooth(35) | move(0.45,-0.52,0)
+RES_ChairFB_Cushion = box(0.34,0.36,0.018,z0=0.642) | mat("M_Res_Cushion", color=(0.340,0.410,0.350), roughness=0.95) | bevel('top_rim',0.008,2) | smooth(30) | move(0.45,-0.52,0)
+RES_ChairFB_Back = box(0.36,0.030,0.240,z0=0.632) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(35) | move(0.45,-0.725,0)
+RES_ChairFB_Pad = box(0.30,0.014,0.190,z0=0.672) | mat("M_Res_Cushion", color=(0.340,0.410,0.350), roughness=0.95) | bevel('top_rim',0.006,1) | smooth(30) | move(0.45,-0.706,0)
+RES_ChairFB_Post = cyl(0.026,0.210,16,z0=0.400) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(0.45,-0.52,0)
+RES_ChairFB_Foot = cyl(0.15,0.020,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(0.45,-0.52,0)
+
+RES_ChairBA_Seat = box(0.36,0.38,0.030,z0=0.612) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.010,2) | smooth(35) | move(-0.45,0.62,0)
+RES_ChairBA_Cushion = box(0.34,0.36,0.018,z0=0.642) | mat("M_Res_Cushion", color=(0.340,0.410,0.350), roughness=0.95) | bevel('top_rim',0.008,2) | smooth(30) | move(-0.45,0.62,0)
+RES_ChairBA_Back = box(0.36,0.030,0.240,z0=0.632) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(35) | move(-0.45,0.795,0)
+RES_ChairBA_Pad = box(0.30,0.014,0.190,z0=0.672) | mat("M_Res_Cushion", color=(0.340,0.410,0.350), roughness=0.95) | bevel('top_rim',0.006,1) | smooth(30) | move(-0.45,0.776,0)
+RES_ChairBA_Post = cyl(0.026,0.210,16,z0=0.400) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(-0.45,0.62,0)
+RES_ChairBA_Foot = cyl(0.15,0.020,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(-0.45,0.62,0)
+
+RES_ChairBB_Seat = box(0.36,0.38,0.030,z0=0.612) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.010,2) | smooth(35) | move(0.45,0.62,0)
+RES_ChairBB_Cushion = box(0.34,0.36,0.018,z0=0.642) | mat("M_Res_Cushion", color=(0.340,0.410,0.350), roughness=0.95) | bevel('top_rim',0.008,2) | smooth(30) | move(0.45,0.62,0)
+RES_ChairBB_Back = box(0.36,0.030,0.240,z0=0.632) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(35) | move(0.45,0.795,0)
+RES_ChairBB_Pad = box(0.30,0.014,0.190,z0=0.672) | mat("M_Res_Cushion", color=(0.340,0.410,0.350), roughness=0.95) | bevel('top_rim',0.006,1) | smooth(30) | move(0.45,0.776,0)
+RES_ChairBB_Post = cyl(0.026,0.210,16,z0=0.400) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(0.45,0.62,0)
+RES_ChairBB_Foot = cyl(0.15,0.020,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(0.45,0.62,0)
+
+# ---- table props ------------------------------------------------------
+RES_LaptopBase = box(0.34,0.24,0.018,z0=0.822) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.62) | bevel('top_rim',0.006,2) | smooth(25) | move(-0.38,0.08,0)
+RES_LaptopScreen = box(0.34,0.014,0.220,z0=0.840) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.62) | bevel('vertical',0.006,2) | smooth(25) | move(-0.38,0.195,0)
+RES_LaptopPanel = box(0.30,0.006,0.180,z0=0.860) | mat("M_Res_Screen", color=(0.055,0.100,0.110), emissive=(0.06,0.34,0.36), emissive_strength=0.45, roughness=0.35) | smooth(12) | move(-0.38,0.184,0)
+
+RES_PaperA = box(0.24,0.17,0.006,z0=0.822) | rot(0,0,10) | mat("M_Res_Paper", color=(0.660,0.640,0.560), roughness=0.92) | smooth(10) | move(0.25,0.02,0)
+RES_PaperB = box(0.24,0.17,0.006,z0=0.822) | rot(0,0,-14) | mat("M_Res_Paper", color=(0.660,0.640,0.560), roughness=0.92) | smooth(10) | move(0.50,0.18,0)
+RES_Note = box(0.070,0.070,0.004,z0=0.828) | mat("M_Res_Note", color=(0.420,0.550,0.440), roughness=0.90) | smooth(8) | move(0.36,0.10,0)
+
+RES_DeskBookA = box(0.22,0.15,0.030,z0=0.822) | mat("M_Res_BookD", color=(0.480,0.280,0.220), roughness=0.88) | smooth(10) | move(0.10,-0.22,0)
+RES_DeskBookB = box(0.20,0.14,0.028,z0=0.852) | mat("M_Res_BookC", color=(0.260,0.300,0.400), roughness=0.88) | smooth(10) | move(0.11,-0.22,0)
+
+RES_Mug = cyl(0.034,0.062,16,z0=0.822) | mat("M_Room_Mug", color=(0.550,0.300,0.260), roughness=0.70) | smooth(30) | move(0.55,-0.05,0)
+RES_Pen = box(0.012,0.140,0.008,z0=0.822) | rot(0,0,-18) | mat("M_Res_Pen", color=(0.300,0.480,0.400), roughness=0.55) | smooth(8) | move(0.68,0.02,0)
+
+# ---- table lamps ------------------------------------------------------
+RES_Lamp1_Base = cyl(0.075,0.020,20,z0=0.822) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(-0.78,0.30,0)
+RES_Lamp1_Stem = cyl(0.012,0.250,12,z0=0.842) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(-0.78,0.30,0)
+RES_Lamp1_Shade = cone(0.095,0.060,0.130,z0=1.090) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(-0.78,0.30,0)
+RES_Lamp1_Glow = cyl(0.088,0.006,20,z0=1.086) | mat("M_Res_Lamp", color=(0.900,0.820,0.620), emissive=(1.000,0.880,0.620), emissive_strength=0.50, roughness=0.50) | smooth(30) | move(-0.78,0.30,0)
+
+RES_Lamp2_Base = cyl(0.075,0.020,20,z0=0.822) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(0.78,0.30,0)
+RES_Lamp2_Stem = cyl(0.012,0.250,12,z0=0.842) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(0.78,0.30,0)
+RES_Lamp2_Shade = cone(0.095,0.060,0.130,z0=1.090) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(0.78,0.30,0)
+RES_Lamp2_Glow = cyl(0.088,0.006,20,z0=1.086) | mat("M_Res_Lamp", color=(0.900,0.820,0.620), emissive=(1.000,0.880,0.620), emissive_strength=0.50, roughness=0.50) | smooth(30) | move(0.78,0.30,0)
+
+# ---- reading nook -----------------------------------------------------
+RES_RugEdge = cyl(0.540,0.004,32,z0=0.382) | mat("M_Res_RugEdge", color=(0.315,0.355,0.315), roughness=0.98) | smooth(20) | move(-1.20,-0.85,0)
+RES_Rug = cyl(0.510,0.006,32,z0=0.386) | mat("M_Res_Rug", color=(0.235,0.275,0.245), roughness=0.98) | smooth(20) | move(-1.20,-0.85,0)
+
+RES_ArmBase = box(0.54,0.56,0.240,z0=0.382) | mat("M_Res_Fabric", color=(0.290,0.360,0.310), roughness=0.95) | bevel('top_rim',0.020,2) | smooth(35) | move(-1.20,-0.90,0)
+RES_ArmCushion = box(0.50,0.52,0.075,z0=0.622) | mat("M_Res_Cushion", color=(0.340,0.410,0.350), roughness=0.95) | bevel('top_rim',0.018,2) | smooth(35) | move(-1.20,-0.90,0)
+RES_ArmBack = box(0.54,0.12,0.400,z0=0.622) | mat("M_Res_Fabric", color=(0.290,0.360,0.310), roughness=0.95) | bevel('top_rim',0.018,2) | smooth(35) | move(-1.20,-1.10,0)
+RES_ArmBackCushion = box(0.46,0.090,0.280,z0=0.690) | mat("M_Res_Cushion", color=(0.340,0.410,0.350), roughness=0.95) | bevel('top_rim',0.014,2) | smooth(35) | move(-1.20,-1.055,0)
+RES_ArmL = box(0.10,0.54,0.200,z0=0.622) | mat("M_Res_Fabric", color=(0.290,0.360,0.310), roughness=0.95) | bevel('top_rim',0.014,2) | smooth(35) | move(-1.42,-0.90,0)
+RES_ArmR = box(0.10,0.54,0.200,z0=0.622) | mat("M_Res_Fabric", color=(0.290,0.360,0.310), roughness=0.95) | bevel('top_rim',0.014,2) | smooth(35) | move(-0.98,-0.90,0)
+
+RES_FloorLampBase = cyl(0.130,0.020,24,z0=0.382) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(-1.58,-0.45,0)
+RES_FloorLampStem = cyl(0.014,1.020,12,z0=0.402) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(-1.58,-0.45,0)
+RES_FloorLampShade = cone(0.155,0.090,0.160,z0=1.420) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(-1.58,-0.45,0)
+RES_FloorLampGlow = cyl(0.145,0.006,24,z0=1.416) | mat("M_Res_Lamp", color=(0.900,0.820,0.620), emissive=(1.000,0.880,0.620), emissive_strength=0.50, roughness=0.50) | smooth(30) | move(-1.58,-0.45,0)
+
+RES_SideTop = cyl(0.160,0.030,24,z0=0.520) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | bevel('top_rim',0.008,2) | smooth(30) | move(-1.30,-0.18,0)
+RES_SideColumn = cyl(0.030,0.120,12,z0=0.400) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(-1.30,-0.18,0)
+RES_SideBase = cyl(0.100,0.018,20,z0=0.382) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(-1.30,-0.18,0)
+RES_SideBook = box(0.20,0.14,0.030,z0=0.550) | rot(0,0,12) | mat("M_Res_BookB", color=(0.620,0.540,0.380), roughness=0.88) | smooth(10) | move(-1.30,-0.18,0)
+
+# ---- archive cabinet, right-front ------------------------------------
+RES_Cabinet = box(0.40,0.60,0.55,z0=0.382) | mat("M_Res_Wood", color=(0.255,0.215,0.185), roughness=0.82) | bevel('top_rim',0.012,2) | smooth(30) | move(1.38,-1.05,0)
+RES_CabDrawerA = box(0.34,0.024,0.190,z0=0.440) | mat("M_Res_Wood", color=(0.290,0.245,0.205), roughness=0.80) | bevel('top_rim',0.006,1) | smooth(30) | move(1.38,-1.360,0)
+RES_CabDrawerB = box(0.34,0.024,0.190,z0=0.700) | mat("M_Res_Wood", color=(0.290,0.245,0.205), roughness=0.80) | bevel('top_rim',0.006,1) | smooth(30) | move(1.38,-1.360,0)
+RES_CabKnobA = sphere(0.020) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(1.38,-1.382,0.545)
+RES_CabKnobB = sphere(0.020) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(1.38,-1.382,0.805)
+RES_CabBookA = box(0.035,0.11,0.180,z0=0.932) | mat("M_Res_BookA", color=(0.300,0.430,0.350), roughness=0.88) | smooth(10) | move(1.27,-1.20,0)
+RES_CabBookB = box(0.040,0.11,0.160,z0=0.932) | mat("M_Res_BookC", color=(0.260,0.300,0.400), roughness=0.88) | smooth(10) | move(1.315,-1.20,0)
+RES_CabBookC = box(0.030,0.11,0.190,z0=0.932) | mat("M_Res_BookE", color=(0.620,0.590,0.500), roughness=0.88) | smooth(10) | move(1.355,-1.20,0)
+
+# ---- globe on the archive cabinet ------------------------------------
+RES_GlobeBase = cyl(0.075,0.018,20,z0=0.932) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(1.45,-0.88,0)
+RES_GlobeStem = cyl(0.010,0.080,10,z0=0.950) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30) | move(1.45,-0.88,0)
+RES_Globe = sphere(0.105) | move(1.45,-0.88,1.100) | mat("M_Res_Globe", color=(0.340,0.460,0.440), roughness=0.55) | smooth(40)
+RES_GlobeRing = torus(0.108,0.006) | move(1.45,-0.88,1.100) | mat("M_Res_Brass", color=(0.550,0.450,0.260), metallic=0.55, roughness=0.35) | smooth(30)
+
+# ---- flat books on the bookcase top ----------------------------------
+RES_TopBookA = box(0.26,0.18,0.030,z0=1.402) | rot(0,0,8) | mat("M_Res_BookD", color=(0.480,0.280,0.220), roughness=0.88) | smooth(10) | move(0.95,1.30,0)
+RES_TopBookB = box(0.23,0.16,0.026,z0=1.432) | rot(0,0,-5) | mat("M_Res_BookF", color=(0.200,0.380,0.400), roughness=0.88) | smooth(10) | move(0.96,1.30,0)
+
+# ---- floor plant, back-left corner -----------------------------------
+RES_PlantPot = cyl(0.17,0.220,24,z0=0.382) | mat("M_Room_Pot", color=(0.135,0.145,0.175), roughness=0.80) | smooth(30) | move(-1.50,0.98,0)
+RES_PlantStem = cyl(0.028,0.280,12,z0=0.600) | mat("M_Room_Stem", color=(0.22,0.34,0.27), roughness=0.85) | smooth(30) | move(-1.50,0.98,0)
+RES_Plant = sphere(0.14) | scale(1,1,1.4) | move(-1.50,0.98,0.98) | mat("M_Room_Plant", color=(0.30,0.52,0.40), roughness=0.85) | smooth(40)
+RES_Leaf1 = sphere(0.10) | scale(1,1,1.35) | move(-1.62,0.90,0.88) | mat("M_Room_Plant", color=(0.26,0.46,0.36), roughness=0.85) | smooth(40)
+RES_Leaf2 = sphere(0.10) | scale(1,1,1.35) | move(-1.38,1.06,0.90) | mat("M_Room_Plant", color=(0.33,0.55,0.42), roughness=0.85) | smooth(40)
+
+ROOM_DoorSign

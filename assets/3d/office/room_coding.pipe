@@ -1,0 +1,144 @@
+# AI Office — Coding room
+# Sculta-Pipe source. Z-up, meters.
+# Plate top (robot floor) is z=0.382; hub spoke top is z=0.35.
+# Authored with the entry at -Y; the GLB entry faces +Z.
+# 4.2 x 3.7 pod, glass-walled, three workstations, rest bench, collab table, plant.
+
+units("m")
+
+# rounded pod outline, 4.2 x 3.7, corner radius 0.85
+POD = [[2.1,1],[2.071,1.22],[1.9861,1.425],[1.851,1.601],[1.675,1.7361],[1.47,1.821],[1.25,1.85],[-1.25,1.85],[-1.47,1.821],[-1.675,1.7361],[-1.851,1.601],[-1.9861,1.425],[-2.071,1.22],[-2.1,1],[-2.1,-1],[-2.071,-1.22],[-1.9861,-1.425],[-1.851,-1.601],[-1.675,-1.7361],[-1.47,-1.821],[-1.25,-1.85],[1.25,-1.85],[1.47,-1.821],[1.675,-1.7361],[1.851,-1.601],[1.9861,-1.425],[2.071,-1.22],[2.1,-1]]
+RIM = [[2.16,1],[2.129,1.2355],[2.0381,1.455],[1.8935,1.6435],[1.705,1.7881],[1.4855,1.879],[1.25,1.91],[-1.25,1.91],[-1.4855,1.879],[-1.705,1.7881],[-1.8935,1.6435],[-2.0381,1.455],[-2.129,1.2355],[-2.16,1],[-2.16,-1],[-2.129,-1.2355],[-2.0381,-1.455],[-1.8935,-1.6435],[-1.705,-1.7881],[-1.4855,-1.879],[-1.25,-1.91],[1.25,-1.91],[1.4855,-1.879],[1.705,-1.7881],[1.8935,-1.6435],[2.0381,-1.455],[2.129,-1.2355],[2.16,-1]]
+PLATE = [[1.86,0.99],[1.8389,1.1505],[1.7769,1.3],[1.6784,1.4284],[1.55,1.5269],[1.4005,1.5889],[1.24,1.61],[-1.24,1.61],[-1.4005,1.5889],[-1.55,1.5269],[-1.6784,1.4284],[-1.7769,1.3],[-1.8389,1.1505],[-1.86,0.99],[-1.86,-0.99],[-1.8389,-1.1505],[-1.7769,-1.3],[-1.6784,-1.4284],[-1.55,-1.5269],[-1.4005,-1.5889],[-1.24,-1.61],[1.24,-1.61],[1.4005,-1.5889],[1.55,-1.5269],[1.6784,-1.4284],[1.7769,-1.3],[1.8389,-1.1505],[1.86,-0.99]]
+
+# wall band, 0.10 thick, 1.62 door at -Y
+BAND = [[0.81,-1.6],[1.24,-1.6],[1.3979,-1.5792],[1.545,-1.5183],[1.6713,-1.4213],[1.7683,-1.295],[1.8292,-1.1479],[1.85,-0.99],[1.85,0.99],[1.8292,1.1479],[1.7683,1.295],[1.6713,1.4213],[1.545,1.5183],[1.3979,1.5792],[1.24,1.6],[-1.24,1.6],[-1.3979,1.5792],[-1.545,1.5183],[-1.6713,1.4213],[-1.7683,1.295],[-1.8292,1.1479],[-1.85,0.99],[-1.85,-0.99],[-1.8292,-1.1479],[-1.7683,-1.295],[-1.6713,-1.4213],[-1.545,-1.5183],[-1.3979,-1.5792],[-1.24,-1.6],[-0.81,-1.6],[-0.81,-1.5],[-1.24,-1.5],[-1.372,-1.4826],[-1.495,-1.4317],[-1.6006,-1.3506],[-1.6817,-1.245],[-1.7326,-1.122],[-1.75,-0.99],[-1.75,0.99],[-1.7326,1.122],[-1.6817,1.245],[-1.6006,1.3506],[-1.495,1.4317],[-1.372,1.4826],[-1.24,1.5],[1.24,1.5],[1.372,1.4826],[1.495,1.4317],[1.6006,1.3506],[1.6817,1.245],[1.7326,1.122],[1.75,0.99],[1.75,-0.99],[1.7326,-1.122],[1.6817,-1.245],[1.6006,-1.3506],[1.495,-1.4317],[1.372,-1.4826],[1.24,-1.5],[0.81,-1.5]]
+
+# ---- pod --------------------------------------------------------------
+ROOM_Floor = extrude2d(POD, 0, 0.35) | mat("M_Room_Floor", color=(0.185,0.200,0.235), roughness=0.88) | smooth(45)
+
+ROOM_Rim = extrude2d(RIM, 0, 0.41, holes=[POD]) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | bevel('top_rim',0.018,3) | smooth(40)
+
+ROOM_Plate = extrude2d(PLATE, 0.35, 0.382) | mat("M_Room_Plate", color=(0.262,0.285,0.332), roughness=0.62) | bevel('top_rim',0.012,2) | smooth(40)
+
+# ---- entry lip, flush with the spoke deck -----------------------------
+ROOM_Lip = box(1.62,1.10,0.35,z0=0) | bevel('vertical',0.14,4) | move(0,-2.32,0) | mat("M_Room_Floor", color=(0.185,0.200,0.235), roughness=0.88) | smooth(40)
+
+ROOM_Guide = box(0.08,2.00,0.014,z0=0.382) | move(0,-0.80,0) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.15, roughness=0.35) | smooth(30)
+
+ROOM_LipGuide = box(0.08,0.98,0.010,z0=0.352) | move(0,-2.35,0) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.15, roughness=0.35) | smooth(30)
+
+# ---- walls: solid base, glass, cap -----------------------------------
+ROOM_WallBase = extrude2d(BAND, 0.382, 0.64) | mat("M_Room_Wall", color=(0.238,0.258,0.302), roughness=0.84) | smooth(40)
+
+ROOM_WallGlass = extrude2d(BAND, 0.64, 1.42) | mat("M_Room_Glass", color=(0.36,0.52,0.62,0.16), alpha=0.16, roughness=0.10) | smooth(30)
+
+ROOM_WallCap = extrude2d(BAND, 1.42, 1.47) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | bevel('top_rim',0.010,2) | smooth(40)
+
+ROOM_WallPostFL = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(-1.636,-1.386,0)
+ROOM_WallPostFR = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(1.636,-1.386,0)
+ROOM_WallPostBL = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(-1.636,1.386,0)
+ROOM_WallPostBR = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(1.636,1.386,0)
+ROOM_WallPostBack = box(0.07,0.10,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(0,1.55,0)
+ROOM_WallPostDoorL = box(0.07,0.11,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(-0.845,-1.55,0)
+ROOM_WallPostDoorR = box(0.07,0.11,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(0.845,-1.55,0)
+
+ROOM_WallHeader = box(1.76,0.11,0.05,z0=1.42) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(0,-1.55,0)
+
+ROOM_DoorSign = box(0.50,0.012,0.020,z0=1.437) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.2, roughness=0.35) | smooth(20) | move(0,-1.612,0)
+
+# ---- desks: top 0.43 above the plate, two panel legs ------------------
+DESK_A_Top = box(0.82,0.44,0.035,z0=0.780) | mat("M_Room_Desk", color=(0.300,0.330,0.390), roughness=0.58) | bevel('top_rim',0.010,2) | smooth(40) | move(-1.20,1.02,0)
+DESK_B_Top = box(0.82,0.44,0.035,z0=0.780) | mat("M_Room_Desk", color=(0.300,0.330,0.390), roughness=0.58) | bevel('top_rim',0.010,2) | smooth(40) | move(0,1.02,0)
+DESK_C_Top = box(0.82,0.44,0.035,z0=0.780) | mat("M_Room_Desk", color=(0.300,0.330,0.390), roughness=0.58) | bevel('top_rim',0.010,2) | smooth(40) | move(1.20,1.02,0)
+
+DESK_A_LegL = box(0.035,0.40,0.398,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(-1.57,1.02,0)
+DESK_A_LegR = box(0.035,0.40,0.398,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(-0.83,1.02,0)
+DESK_B_LegL = box(0.035,0.40,0.398,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(-0.37,1.02,0)
+DESK_B_LegR = box(0.035,0.40,0.398,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(0.37,1.02,0)
+DESK_C_LegL = box(0.035,0.40,0.398,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(0.83,1.02,0)
+DESK_C_LegR = box(0.035,0.40,0.398,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.57,1.02,0)
+
+DESK_A_Modesty = box(0.74,0.03,0.22,z0=0.56) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(-1.20,1.215,0)
+DESK_B_Modesty = box(0.74,0.03,0.22,z0=0.56) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(0,1.215,0)
+DESK_C_Modesty = box(0.74,0.03,0.22,z0=0.56) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.20,1.215,0)
+
+DESK_A_Screen = box(0.54,0.024,0.26,z0=0.815) | move(0,0.12,0) | rot(-6,0,0) | mat("M_Room_Screen", color=(0.070,0.082,0.105), emissive=(0.05,0.20,0.36), emissive_strength=0.45, roughness=0.35) | smooth(30) | move(-1.20,1.02,0)
+DESK_B_Screen = box(0.54,0.024,0.26,z0=0.815) | move(0,0.12,0) | rot(-6,0,0) | mat("M_Room_Screen", color=(0.070,0.082,0.105), emissive=(0.05,0.20,0.36), emissive_strength=0.45, roughness=0.35) | smooth(30) | move(0,1.02,0)
+DESK_C_Screen = box(0.54,0.024,0.26,z0=0.815) | move(0,0.12,0) | rot(-6,0,0) | mat("M_Room_Screen", color=(0.070,0.082,0.105), emissive=(0.05,0.20,0.36), emissive_strength=0.45, roughness=0.35) | smooth(30) | move(1.20,1.02,0)
+
+DESK_A_Stand = box(0.05,0.06,0.10,z0=0.815) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(-1.20,1.155,0)
+DESK_B_Stand = box(0.05,0.06,0.10,z0=0.815) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(0,1.155,0)
+DESK_C_Stand = box(0.05,0.06,0.10,z0=0.815) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.20,1.155,0)
+
+DESK_A_Foot = box(0.18,0.11,0.012,z0=0.815) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(-1.20,1.12,0)
+DESK_B_Foot = box(0.18,0.11,0.012,z0=0.815) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(0,1.12,0)
+DESK_C_Foot = box(0.18,0.11,0.012,z0=0.815) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.20,1.12,0)
+
+DESK_A_Keyboard = box(0.24,0.08,0.014,z0=0.816) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(-1.20,0.90,0)
+DESK_B_Keyboard = box(0.24,0.08,0.014,z0=0.816) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(0,0.90,0)
+DESK_C_Keyboard = box(0.24,0.08,0.014,z0=0.816) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.20,0.90,0)
+
+DESK_A_Mug = cyl(0.034,0.062,16,z0=0.816) | mat("M_Room_Mug", color=(0.55,0.30,0.26), roughness=0.70) | smooth(30) | move(-1.50,0.91,0)
+DESK_B_Mug = cyl(0.034,0.062,16,z0=0.816) | mat("M_Room_Mug", color=(0.55,0.30,0.26), roughness=0.70) | smooth(30) | move(-0.30,0.91,0)
+DESK_C_Mug = cyl(0.034,0.062,16,z0=0.816) | mat("M_Room_Mug", color=(0.55,0.30,0.26), roughness=0.70) | smooth(30) | move(0.90,0.91,0)
+
+DESK_A_Tower = box(0.12,0.16,0.27,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(-0.91,1.02,0)
+DESK_B_Tower = box(0.12,0.16,0.27,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(0.29,1.02,0)
+DESK_C_Tower = box(0.12,0.16,0.27,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.49,1.02,0)
+
+DESK_A_Led = box(0.014,0.006,0.12,z0=0.45) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.2, roughness=0.35) | smooth(10) | move(-0.91,0.936,0)
+DESK_B_Led = box(0.014,0.006,0.12,z0=0.45) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.2, roughness=0.35) | smooth(10) | move(0.29,0.936,0)
+DESK_C_Led = box(0.014,0.006,0.12,z0=0.45) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.2, roughness=0.35) | smooth(10) | move(1.49,0.936,0)
+
+# ---- chairs -----------------------------------------------------------
+CHAIR_A_Seat = box(0.40,0.36,0.030,z0=0.612) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.010,2) | smooth(35) | move(-1.20,0.52,0)
+CHAIR_B_Seat = box(0.40,0.36,0.030,z0=0.612) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.010,2) | smooth(35) | move(0,0.52,0)
+CHAIR_C_Seat = box(0.40,0.36,0.030,z0=0.612) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.010,2) | smooth(35) | move(1.20,0.52,0)
+
+CHAIR_A_Back = box(0.40,0.030,0.24,z0=0.632) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(35) | move(-1.20,0.33,0)
+CHAIR_B_Back = box(0.40,0.030,0.24,z0=0.632) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(35) | move(0,0.33,0)
+CHAIR_C_Back = box(0.40,0.030,0.24,z0=0.632) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(35) | move(1.20,0.33,0)
+
+CHAIR_A_Post = cyl(0.026,0.21,16,z0=0.400) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(-1.20,0.52,0)
+CHAIR_B_Post = cyl(0.026,0.21,16,z0=0.400) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(0,0.52,0)
+CHAIR_C_Post = cyl(0.026,0.21,16,z0=0.400) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(1.20,0.52,0)
+
+CHAIR_A_Foot = cyl(0.16,0.020,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(-1.20,0.52,0)
+CHAIR_B_Foot = cyl(0.16,0.020,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(0,0.52,0)
+CHAIR_C_Foot = cyl(0.16,0.020,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(1.20,0.52,0)
+
+# ---- rest bench -------------------------------------------------------
+ROOM_Bench = box(0.52,1.30,0.30,z0=0.382) | bevel('top_rim',0.05,3) | mat("M_Room_Bench", color=(0.238,0.256,0.298), roughness=0.82) | smooth(40) | move(-1.49,-0.55,0)
+
+ROOM_BenchBack = box(0.12,1.30,0.22,z0=0.682) | bevel('top_rim',0.03,3) | mat("M_Room_Bench", color=(0.238,0.256,0.298), roughness=0.82) | smooth(40) | move(-1.73,-0.55,0)
+
+ROOM_BenchCushion = box(0.46,1.22,0.05,z0=0.682) | bevel('top_rim',0.020,3) | mat("M_Room_BenchCushion", color=(0.290,0.310,0.352), roughness=0.90) | smooth(40) | move(-1.49,-0.55,0)
+
+# ---- plant ------------------------------------------------------------
+ROOM_PlantPot = cyl(0.19,0.22,24,z0=0.382) | mat("M_Room_Pot", color=(0.135,0.145,0.175), roughness=0.80) | smooth(30) | move(1.40,-1.10,0)
+
+ROOM_PlantStem = cyl(0.030,0.30,12,z0=0.58) | mat("M_Room_Stem", color=(0.22,0.34,0.27), roughness=0.85) | smooth(30) | move(1.40,-1.10,0)
+
+ROOM_Plant = sphere(0.15) | scale(1,1,1.5) | move(1.40,-1.10,0.90) | mat("M_Room_Plant", color=(0.30,0.52,0.40), roughness=0.85) | smooth(40)
+
+ROOM_Leaf1 = sphere(0.11) | scale(1,1,1.4) | move(1.27,-1.18,0.80) | mat("M_Room_Plant", color=(0.26,0.46,0.36), roughness=0.85) | smooth(40)
+
+ROOM_Leaf2 = sphere(0.11) | scale(1,1,1.4) | move(1.52,-1.02,0.82) | mat("M_Room_Plant", color=(0.33,0.55,0.42), roughness=0.85) | smooth(40)
+
+# ---- collab table + two stools ---------------------------------------
+ROOM_TableTop = cyl(0.34,0.035,32,z0=0.697) | mat("M_Room_Desk", color=(0.300,0.330,0.390), roughness=0.58) | bevel('top_rim',0.010,2) | smooth(40) | move(0.95,-0.35,0)
+
+ROOM_TableColumn = cyl(0.045,0.32,16,z0=0.397) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(30) | move(0.95,-0.35,0)
+
+ROOM_TableBase = cyl(0.20,0.025,24,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(30) | move(0.95,-0.35,0)
+
+STOOL_L_Seat = cyl(0.14,0.030,20,z0=0.602) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.008,2) | smooth(35) | move(0.53,-0.35,0)
+STOOL_L_Post = cyl(0.028,0.20,12,z0=0.402) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(0.53,-0.35,0)
+STOOL_L_Foot = cyl(0.11,0.020,16,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(0.53,-0.35,0)
+
+STOOL_R_Seat = cyl(0.14,0.030,20,z0=0.602) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.008,2) | smooth(35) | move(1.37,-0.35,0)
+STOOL_R_Post = cyl(0.028,0.20,12,z0=0.402) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(1.37,-0.35,0)
+STOOL_R_Foot = cyl(0.11,0.020,16,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(1.37,-0.35,0)
+
+ROOM_DoorSign

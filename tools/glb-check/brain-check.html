@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Hub brain check</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05060a; overflow: hidden; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; left: 16px; top: 14px; color: #c9d2e3;
+    font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+    background: rgba(10, 12, 20, 0.72); border: 1px solid rgba(120, 140, 200, 0.25);
+    border-radius: 8px; padding: 10px 12px; white-space: pre;
+  }
+  #hud b { color: #fff; font-weight: 600; }
+  #hud .dim { color: #7b869e; }
+</style>
+</head>
+<body>
+<div id="hud">loading…</div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/tools/glb-check/node_modules/three/build/three.module.js",
+    "three/addons/": "/tools/glb-check/node_modules/three/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const hud = document.getElementById('hud');
+const params = new URLSearchParams(location.search);
+const SOLO = params.get('solo') === '1';
+const HOLO = params.get('holo') === '1';
+
+const W = 1400, H = 900;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = HOLO ? 0.82 : 0.92;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x04060b);
+scene.fog = new THREE.FogExp2(0x04060b, 0.022);
+
+const camera = new THREE.PerspectiveCamera(32, W / H, 0.05, 80);
+camera.position.set(3.55, 3.05, 5.35);
+camera.lookAt(0, 1.55, 0);
+
+const composer = new EffectComposer(renderer);
+composer.setSize(W, H);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.52, 0.40, 0.88);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+const key = new THREE.DirectionalLight(0xfff1e2, 2.0);
+key.position.set(4.5, 7.5, 5.0);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 0.5;
+key.shadow.camera.far = 30;
+key.shadow.camera.left = -8;
+key.shadow.camera.right = 8;
+key.shadow.camera.top = 8;
+key.shadow.camera.bottom = -8;
+key.shadow.bias = -0.0006;
+scene.add(key);
+
+const fill = new THREE.DirectionalLight(0x9fb6ff, 0.75);
+fill.position.set(-6, 3.0, 2.5);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0xbcd0ff, 1.6);
+rim.position.set(-1.5, 4.0, -7.5);
+scene.add(rim);
+
+scene.add(new THREE.HemisphereLight(0x1b2745, 0x04050a, 0.5));
+
+const brainLight = new THREE.PointLight(0x6fe6ff, 1.9, 5.5, 2.0);
+brainLight.position.set(0, 2.55, 0.25);
+scene.add(brainLight);
+
+const frontFill = new THREE.DirectionalLight(0x8fb4d8, 0.32);
+frontFill.position.set(-0.5, 2.2, 6.0);
+scene.add(frontFill);
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(16, 96),
+  new THREE.MeshStandardMaterial({ color: 0x07080d, roughness: 0.92, metalness: 0.0 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.002;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const loader = new GLTFLoader();
+
+let hub = null;
+if (!SOLO) {
+  const hubGltf = await loader.loadAsync('/assets/3d/office/hub_deck.glb?v=' + Date.now());
+  hub = hubGltf.scene;
+  hub.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if (o.material) o.material.envMapIntensity = 0.5;
+    }
+  });
+  scene.add(hub);
+}
+
+const brainGltf = await loader.loadAsync('/assets/3d/office/brain_v1.glb?v=' + Date.now());
+const brain = brainGltf.scene;
+scene.add(brain);
+
+// ---- split brain into a floating mass (shell) and a fixed pedestal -----
+const mass = new THREE.Group();
+mass.position.set(0, 1.72, 0);
+scene.add(mass);
+
+const FIXED = new Set([
+  'BR_Stem', 'BR_StemBase', 'BR_StemRing',
+  'BR_Plinth', 'BR_Frame1', 'BR_Frame2', 'BR_Frame3',
+  'BR_Pad', 'BR_Node1', 'BR_Node2', 'BR_Node3', 'BR_Node4',
+]);
+
+const parts = [];
+brain.traverse((o) => { if (o.isMesh) parts.push(o); });
+for (const o of parts) {
+  o.castShadow = true;
+  o.receiveShadow = true;
+  if (!FIXED.has(o.name)) {
+    mass.add(o);
+    o.position.y -= 1.72;
+  }
+}
+
+// ---- materials ---------------------------------------------------------
+const mats = {};
+brain.traverse((o) => {
+  if (o.isMesh && o.material) mats[o.material.name] = o.material;
+});
+const glowMat = mats['M_Brain_Glow'];
+const beamMat = mats['M_Brain_Beam'];
+const padMat = mats['M_Brain_Pad'];
+const shellMat = mats['M_Brain_Shell'];
+for (const m of [glowMat, beamMat, padMat, shellMat]) {
+  if (m && 'envMapIntensity' in m) m.envMapIntensity = 0.35;
+}
+const base = {
+  glow: glowMat ? glowMat.emissiveIntensity : 1,
+  beam: beamMat ? beamMat.emissiveIntensity : 1,
+  pad: padMat ? padMat.emissiveIntensity : 1,
+};
+
+// ---- hologram mode: the brain is projected light, not a painted shell -----
+const holoMats = [];
+let beamCone = null;
+let shellHolo = null, lineHolo = null, stemHolo = null;
+if (HOLO) {
+  shellHolo = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(0x2ec8ff) },
+      uOpacity: { value: 1 },
+    },
+    vertexShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      varying vec3 vW;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vW = wp.xyz;
+        vec4 mv = viewMatrix * wp;
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec3 vN;
+      varying vec3 vV;
+      varying vec3 vW;
+      void main() {
+        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.1);
+        float scan = smoothstep(0.55, 1.0, sin(vW.y * 250.0 - uTime * 7.0));
+        float flick = 0.94 + 0.06 * sin(uTime * 31.0);
+        float a = (0.006 + fres * 0.30 + scan * 0.020) * uOpacity * flick;
+        vec3 col = uColor * (0.90 + fres * 1.30 + scan * 0.15);
+        gl_FragColor = vec4(col, a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+
+  lineHolo = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(0x1fb8ff) },
+      uOpacity: { value: 1 },
+    },
+    vertexShader: `
+      varying vec3 vW;
+      varying float vD;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vW = wp.xyz;
+        vec4 mv = viewMatrix * wp;
+        vD = length(mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec3 vW;
+      varying float vD;
+      void main() {
+        float near = smoothstep(7.6, 5.0, vD);
+        float scan = 0.88 + 0.12 * sin(vW.y * 170.0 - uTime * 5.0);
+        float a = mix(0.18, 0.65, near) * scan * uOpacity;
+        vec3 col = uColor * (1.00 + 0.30 * near);
+        gl_FragColor = vec4(col, a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.FrontSide,
+  });
+
+  stemHolo = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(0x5ce6ff) },
+      uOpacity: { value: 1 },
+    },
+    vertexShader: `
+      varying vec3 vW;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vW = wp.xyz;
+        vec4 mv = viewMatrix * wp;
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec3 vW;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.5);
+        float scan = 0.80 + 0.20 * sin(vW.y * 110.0 - uTime * 6.0);
+        float a = (0.05 + fres * 0.11) * scan * uOpacity;
+        gl_FragColor = vec4(uColor * (0.8 + fres * 0.75), a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+
+  mass.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    if (o.name === 'BR_Bridge') { o.visible = false; return; }
+    const n = o.material.name;
+    if (n === 'M_Brain_Shell') {
+      if (o.name === 'BR_Cerebellum') {
+        const cm = shellHolo.clone();
+        cm.uniforms.uOpacity.value = 0.45;
+        o.material = cm;
+      } else o.material = shellHolo;
+    } else if (n === 'M_Brain_Glow' && !FIXED.has(o.name)) o.material = lineHolo;
+  });
+
+  const seenHolo = new Set();
+  mass.traverse((o) => {
+    if (!o.isMesh || !o.material || !o.material.uniforms) return;
+    if (seenHolo.has(o.material)) return;
+    seenHolo.add(o.material);
+    holoMats.push(o.material);
+  });
+
+  const stem = brain.getObjectByName('BR_Stem');
+  if (stem) stem.material = stemHolo;
+
+  for (const o of parts) {
+    if (!FIXED.has(o.name)) {
+      o.castShadow = false;
+      o.receiveShadow = false;
+    }
+  }
+
+  // soft projection volume rising from the pad to the brain
+  const beamGeo = new THREE.CylinderGeometry(0.62, 0.17, 0.78, 48, 1, true);
+  beamCone = new THREE.Mesh(beamGeo, new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(0x39d4ff) },
+      uOpacity: { value: 1 },
+    },
+    vertexShader: `
+      varying vec3 vW;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vW = wp.xyz;
+        vec4 mv = viewMatrix * wp;
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec3 vW;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        float t = clamp((vW.y - 0.66) / 0.78, 0.0, 1.0);
+        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.6);
+        float scan = 0.75 + 0.25 * sin(vW.y * 80.0 - uTime * 5.0);
+        float a = (0.012 + fres * 0.030) * (1.0 - t * 0.55) * scan * uOpacity;
+        gl_FragColor = vec4(uColor * (0.7 + fres * 0.7), a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  }));
+  beamCone.position.y = 1.05;
+  scene.add(beamCone);
+
+  holoMats.push(stemHolo, beamCone.material);
+  bloom.strength = 0.70;
+  bloom.radius = 0.50;
+  bloom.threshold = 0.85;
+}
+
+// ---- aura sprite -------------------------------------------------------
+function auraTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(128, 128, 4, 128, 128, 128);
+  r.addColorStop(0, 'rgba(120,235,255,0.55)');
+  r.addColorStop(0.35, 'rgba(70,200,255,0.22)');
+  r.addColorStop(0.7, 'rgba(40,140,255,0.06)');
+  r.addColorStop(1, 'rgba(20,80,255,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const aura = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: auraTexture(), color: 0x9fefff, transparent: true, opacity: 0.13,
+  blending: THREE.AdditiveBlending, depthWrite: false,
+}));
+aura.scale.set(2.9, 2.35, 1);
+aura.position.set(0, 1.72, -0.05);
+if (HOLO) aura.visible = false;
+scene.add(aura);
+
+// ---- drifting particles ------------------------------------------------
+const N = 170;
+const pos = new Float32Array(N * 3);
+const seed = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const r = 0.9 + Math.random() * 0.85;
+  pos[i * 3] = Math.cos(a) * r;
+  pos[i * 3 + 1] = 1.15 + Math.random() * 1.15;
+  pos[i * 3 + 2] = Math.sin(a) * r * 0.8;
+  seed[i] = Math.random() * Math.PI * 2;
+}
+const pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+const pMat = new THREE.PointsMaterial({
+  color: 0x8ceaff, size: 0.019, transparent: true, opacity: 0.65,
+  blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+});
+const motes = new THREE.Points(pGeo, pMat);
+scene.add(motes);
+
+// ---- robot for scale ---------------------------------------------------
+const robotGltf = await loader.loadAsync('/assets/3d/agent_robot_v1_rigged.glb?v=' + Date.now());
+function spawnRobot(tint, x, z, rotY) {
+  const root = cloneSkinned(robotGltf.scene);
+  root.position.set(x, 0.35, z);
+  root.rotation.y = rotY;
+  root.traverse((o) => {
+    if (o.isMesh) {
+      o.material = o.material.clone();
+      o.material.color = new THREE.Color(tint);
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  scene.add(root);
+  const mixer = new THREE.AnimationMixer(root);
+  const clip = THREE.AnimationClip.findByName(robotGltf.animations, 'AN_AgentBot_Idle');
+  if (clip) mixer.clipAction(clip).play();
+  return { root, mixer };
+}
+const robot = spawnRobot(0xffffff, 2.85, 2.65, Math.atan2(-2.85, -2.65));
+if (SOLO) robot.root.visible = false;
+
+// ---- stats -------------------------------------------------------------
+let tris = 0;
+for (const o of parts) {
+  const g = o.geometry;
+  tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+}
+scene.updateMatrixWorld(true);
+const box = new THREE.Box3();
+for (const o of parts) box.expandByObject(o);
+const size = new THREE.Vector3();
+box.getSize(size);
+
+hud.innerHTML =
+  '<b>brain_v1.glb</b>\n' +
+  '<span class="dim">parts:</span> ' + parts.length + '   <span class="dim">tris:</span> ' + Math.round(tris) + '\n' +
+  '<span class="dim">size:</span> ' + size.x.toFixed(2) + ' × ' + size.z.toFixed(2) + ' × ' + size.y.toFixed(2) + ' m\n' +
+  '<span class="dim">plinth base:</span> y=' + box.min.y.toFixed(3) + '  <span class="dim">crown:</span> y=' + box.max.y.toFixed(2) + '\n' +
+  '<span class="dim">glow emissive:</span> ' + base.glow.toFixed(2) + '\n' +
+  '<span class="dim">robot:</span> 1.0 m idle\n' +
+  '<span class="dim">mode:</span> ' + (SOLO ? 'solo' : 'hub') + (HOLO ? ' holo' : '') + '   bloom ' + bloom.strength.toFixed(2) + '\n';
+
+window.brainDebug = { scene, camera, renderer, composer, brain, mass, mats, base, bloom, robot, THREE };
+console.log('brain materials:', Object.keys(mats), 'base:', base);
+
+let t0 = performance.now();
+let phase = null;
+function frame() {
+  const t = phase ?? (performance.now() - t0) / 1000;
+
+  const pulse = 0.5 + 0.5 * Math.sin(t * 1.6);
+  const breath = 1 + 0.010 * Math.sin(t * 1.15);
+  mass.position.y = 1.72 + 0.025 * Math.sin(t * 0.9);
+  mass.scale.set(breath, 1 + 0.008 * Math.sin(t * 1.15 + 0.4), breath);
+  mass.rotation.y = 0.020 * Math.sin(t * 0.47);
+
+  if (HOLO) {
+    for (const m of holoMats) m.uniforms.uTime.value = t;
+    shellHolo.uniforms.uOpacity.value = 0.82 + 0.18 * pulse;
+    lineHolo.uniforms.uOpacity.value = 0.78 + 0.22 * pulse;
+    stemHolo.uniforms.uOpacity.value = 0.86 + 0.14 * Math.sin(t * 0.7);
+    beamCone.material.uniforms.uOpacity.value = 0.80 + 0.20 * Math.sin(t * 1.1);
+  }
+
+  if (glowMat) glowMat.emissiveIntensity = base.glow * (0.75 + 0.40 * pulse);
+  if (beamMat) beamMat.emissiveIntensity = base.beam * (0.88 + 0.14 * Math.sin(t * 0.7));
+  if (padMat) padMat.emissiveIntensity = base.pad * (0.82 + 0.28 * Math.sin(t * 1.6 + 1.1));
+
+  brainLight.intensity = HOLO ? 1.1 + 0.5 * pulse : 1.4 + 0.8 * pulse;
+  aura.material.opacity = HOLO ? 0.055 + 0.025 * pulse : 0.10 + 0.05 * pulse;
+  const auraPulse = 1 + 0.02 * Math.sin(t * 1.3);
+  aura.scale.set(2.9 * auraPulse, 2.35 * auraPulse, 1);
+
+  const p = pGeo.attributes.position.array;
+  for (let i = 0; i < N; i++) {
+    p[i * 3 + 1] += 0.0011 * (0.6 + 0.4 * Math.sin(seed[i]));
+    if (p[i * 3 + 1] > 2.55) p[i * 3 + 1] = 1.05;
+    p[i * 3] += 0.00035 * Math.sin(t * 0.8 + seed[i]);
+    p[i * 3 + 2] += 0.00035 * Math.cos(t * 0.7 + seed[i]);
+  }
+  pGeo.attributes.position.needsUpdate = true;
+  pMat.opacity = 0.5 + 0.2 * Math.sin(t * 1.1);
+
+  robot.mixer.setTime(t % 3.0);
+
+  composer.render();
+  requestAnimationFrame(frame);
+}
+frame();
+
+window.setPhase = (v) => { phase = v; };
+window.captureView = async (name, px, py, pz, tx, ty, tz, w = W, h = H, at = null) => {
+  if (at != null) phase = at;
+  camera.position.set(px, py, pz);
+  camera.lookAt(tx, ty, tz);
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  composer.render();
+  const data = renderer.domElement.toDataURL('image/png');
+  const r = await fetch('/snap', { method: 'POST', headers: { 'x-snap-name': name }, body: data });
+  renderer.setSize(W, H);
+  composer.setSize(W, H);
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+  camera.position.set(3.55, 3.05, 5.35);
+  camera.lookAt(0, 1.55, 0);
+  phase = null;
+  return await r.text();
+};
+
+if (params.get('shot')) {
+  await window.captureView(params.get('shot'));
+}
+</script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 node_modules/
 .next/
 *.tsbuildinfo
+*.blend1
 data/*.db*
 .env*
 !.env.example

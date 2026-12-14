@@ -1,0 +1,138 @@
+# Brain v1 — glowing hub centerpiece
+# Sculta-Pipe source. Z-up, metres. Authored in hub space:
+# plinth underside sits at z = 0.58 (hub dais top).
+#
+# Stats: 84 parts, 49,416 tris, bounds 1.57 x 1.85 x 1.53 m,
+#        shell 1.57 x 1.85 x 0.80, crown 2.11, plinth 1.36 m square.
+# Build: run this whole file in one Sculta eval, then export the scene to
+#        assets/3d/office/brain_v1.glb
+#
+# Look: near-black matte shell (no speculars) with cyan neon gyri,
+#       luminous tapered stem, three concentric circuit frames and a pad.
+# App animation (procedural, not baked): +-25 mm bob, ~1 % breath,
+#       emissive pulse 0.75-1.15x, drifting cyan motes, additive aura.
+
+units("m")
+
+# ---------------------------------------------------------------- materials
+# One glow datablock shared by every emissive inlay. Strength kept at 1.35 so
+# ACES tone mapping holds the cyan hue instead of clipping to white.
+def glow(p) = p | mat("M_Brain_Glow", color=(0.08,0.75,1.0), emissive=(0.04,0.72,1.0), emissive_strength=1.35, roughness=0.35) | smooth(45)
+def bsh(p) = p | mat("M_Brain_Shell", color=(0.014,0.042,0.072), roughness=0.75, metallic=0.0, emissive=(0.0,0.03,0.06), emissive_strength=0.5) | smooth(60)
+def dark(p) = p | mat("M_Brain_Plinth", color=(0.030,0.040,0.055), roughness=0.55, metallic=0.25) | smooth(35)
+
+# ---------------------------------------------------------------- generators
+# Two flattened hemispheres meet on the midline (x = 0) and overlap 18 cm,
+# hiding the seam and leaving a narrow sagittal notch. 0.48 / 0.92 / 0.40.
+#
+# Longitudinal meander, theta_L = pi - theta_R mirrors the left lobe exactly.
+def lgp(cx,th0,ph,amp,i) = (cx + 0.48*sqrt(1-(-0.86 + 1.72*i/38)*(-0.86 + 1.72*i/38))*cos(th0 + amp*sin(4*pi*i/38+ph) + 0.35*amp*sin(8*pi*i/38+ph*1.6)), 0.92*(-0.86 + 1.72*i/38), 1.70 + 0.40*sqrt(1-(-0.86 + 1.72*i/38)*(-0.86 + 1.72*i/38))*sin(th0 + amp*sin(4*pi*i/38+ph) + 0.35*amp*sin(8*pi*i/38+ph*1.6)))
+# Coronal meander: limited arc at a wavy depth.
+def trp(cx,u,t0,t1,ph,amp,i) = (cx + 0.48*sqrt(1-(u + amp*sin(4*pi*i/14+ph))*(u + amp*sin(4*pi*i/14+ph)))*cos(t0 + (t1-t0)*i/14), 0.92*(u + amp*sin(4*pi*i/14+ph)), 1.70 + 0.40*sqrt(1-(u + amp*sin(4*pi*i/14+ph))*(u + amp*sin(4*pi*i/14+ph)))*sin(t0 + (t1-t0)*i/14))
+# Cerebellum horizontal fold ring.
+def cp(u,ph,i) = (0.40*sqrt(1-u*u)*cos(2*pi*i/30), 0.50 + 0.26*sqrt(1-u*u)*sin(2*pi*i/30), 1.36 + 0.16*u + 0.015*sin(6*pi*i/30+ph))
+# Wavy horizontal ring on the shell, radius recomputed from z so the tube
+# stays seated. Fills the frontal face where meridians run edge-on.
+def hp(cx,zl,ph,i) = (cx + 0.48*sqrt(1-((zl + 0.042*sin(3*2*pi*i/42 + ph) + 0.013*sin(7*2*pi*i/42 + ph*1.3) - 1.70)/0.40)*((zl + 0.042*sin(3*2*pi*i/42 + ph) + 0.013*sin(7*2*pi*i/42 + ph*1.3) - 1.70)/0.40))*cos(2*pi*i/42 + 0.09*sin(5*2*pi*i/42+ph*1.7)), 0.92*sqrt(1-((zl + 0.042*sin(3*2*pi*i/42 + ph) + 0.013*sin(7*2*pi*i/42 + ph*1.3) - 1.70)/0.40)*((zl + 0.042*sin(3*2*pi*i/42 + ph) + 0.013*sin(7*2*pi*i/42 + ph*1.3) - 1.70)/0.40))*sin(2*pi*i/42 + 0.09*sin(5*2*pi*i/42+ph*1.7)), zl + 0.042*sin(3*2*pi*i/42 + ph) + 0.013*sin(7*2*pi*i/42 + ph*1.3))
+
+# ---------------------------------------------------------------- shell
+BR_L_Hemi = bsh(sphere(1, segs=40) | scale(0.48,0.92,0.40) | move(-0.30,0,1.70))
+BR_R_Hemi = bsh(sphere(1, segs=40) | scale(0.48,0.92,0.40) | move(0.30,0,1.70))
+BR_Bridge = bsh(sphere(1, segs=32) | scale(0.18,0.50,0.26) | move(0,0,1.54))
+BR_Cerebellum = bsh(sphere(1, segs=36) | scale(0.40,0.26,0.16) | move(0,0.50,1.36))
+
+# ---------------------------------------------------------------- left folds
+BR_LongL1 = glow(tube([lgp(-0.30,3.04,1.0,0.16,i) for i in range(38)], r=0.0075))
+BR_LongL2 = glow(tube([lgp(-0.30,2.64,2.3,0.20,i) for i in range(38)], r=0.0075))
+BR_LongL3 = glow(tube([lgp(-0.30,2.24,3.6,0.18,i) for i in range(38)], r=0.0075))
+BR_LongL4 = glow(tube([lgp(-0.30,1.84,4.9,0.22,i) for i in range(38)], r=0.0075))
+BR_LongL5 = glow(tube([lgp(-0.30,1.44,0.5,0.17,i) for i in range(38)], r=0.0075))
+BR_LongL6 = glow(tube([lgp(-0.30,1.04,1.7,0.20,i) for i in range(38)], r=0.0075))
+BR_LongL7 = glow(tube([lgp(-0.30,0.64,3.0,0.15,i) for i in range(38)], r=0.0075))
+BR_LongL8 = glow(tube([lgp(-0.30,3.49,2.6,0.17,i) for i in range(38)], r=0.0075))
+BR_LongL9 = glow(tube([lgp(-0.30,3.82,4.0,0.14,i) for i in range(38)], r=0.0075))
+BR_LongL10 = glow(tube([lgp(-0.30,4.44,1.5,0.18,i) for i in range(38)], r=0.0075))
+BR_LongL11 = glow(tube([lgp(-0.30,4.99,2.9,0.16,i) for i in range(38)], r=0.0075))
+BR_LongL12 = glow(tube([lgp(-0.30,5.44,5.3,0.15,i) for i in range(38)], r=0.0075))
+
+BR_CrossL1 = glow(tube([trp(-0.30,-0.72,0.54,2.04,1.1,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossL2 = glow(tube([trp(-0.30,-0.45,1.14,2.64,2.2,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossL3 = glow(tube([trp(-0.30,-0.18,0.14,1.74,3.3,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossL4 = glow(tube([trp(-0.30,0.09,0.94,2.44,4.4,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossL5 = glow(tube([trp(-0.30,0.36,0.24,1.54,5.5,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossL6 = glow(tube([trp(-0.30,0.63,1.34,2.74,0.6,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossL7 = glow(tube([trp(-0.30,-0.52,2.84,3.89,2.4,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossL8 = glow(tube([trp(-0.30,0.45,2.84,3.89,4.8,0.05,i) for i in range(14)], r=0.0070))
+BR_FrontL2 = glow(tube([trp(-0.30,-0.56,3.69,5.84,3.7,0.045,i) for i in range(14)], r=0.0070))
+BR_FrontL3 = glow(tube([trp(-0.30,-0.34,3.84,5.69,5.0,0.045,i) for i in range(14)], r=0.0070))
+BR_FrontL4 = glow(tube([trp(-0.30,-0.12,3.74,5.99,1.6,0.05,i) for i in range(14)], r=0.0070))
+BR_FrontL5 = glow(tube([trp(-0.30,0.16,3.74,5.99,3.0,0.05,i) for i in range(14)], r=0.0070))
+BR_FrontL6 = glow(tube([trp(-0.30,0.42,3.74,5.99,4.4,0.05,i) for i in range(14)], r=0.0070))
+BR_LowL1 = glow(tube([trp(-0.30,-0.80,4.69,6.14,1.8,0.05,i) for i in range(14)], r=0.0070))
+BR_LowL2 = glow(tube([trp(-0.30,-0.68,3.99,5.59,3.5,0.055,i) for i in range(14)], r=0.0070))
+BR_LowL3 = glow(tube([trp(-0.30,-0.42,4.34,6.14,4.9,0.055,i) for i in range(14)], r=0.0070))
+
+# ---------------------------------------------------------------- right folds
+BR_LongR1 = glow(tube([lgp(0.30,0.10,1.0,0.16,i) for i in range(38)], r=0.0075))
+BR_LongR2 = glow(tube([lgp(0.30,0.50,2.3,0.20,i) for i in range(38)], r=0.0075))
+BR_LongR3 = glow(tube([lgp(0.30,0.90,3.6,0.18,i) for i in range(38)], r=0.0075))
+BR_LongR4 = glow(tube([lgp(0.30,1.30,4.9,0.22,i) for i in range(38)], r=0.0075))
+BR_LongR5 = glow(tube([lgp(0.30,1.70,0.5,0.17,i) for i in range(38)], r=0.0075))
+BR_LongR6 = glow(tube([lgp(0.30,2.10,1.7,0.20,i) for i in range(38)], r=0.0075))
+BR_LongR7 = glow(tube([lgp(0.30,2.50,3.0,0.15,i) for i in range(38)], r=0.0075))
+BR_LongR8 = glow(tube([lgp(0.30,-0.35,2.6,0.17,i) for i in range(38)], r=0.0075))
+BR_LongR9 = glow(tube([lgp(0.30,-0.68,4.0,0.14,i) for i in range(38)], r=0.0075))
+BR_LongR10 = glow(tube([lgp(0.30,-1.30,1.5,0.18,i) for i in range(38)], r=0.0075))
+BR_LongR11 = glow(tube([lgp(0.30,-1.85,2.9,0.16,i) for i in range(38)], r=0.0075))
+BR_LongR12 = glow(tube([lgp(0.30,-2.30,5.3,0.15,i) for i in range(38)], r=0.0075))
+
+BR_CrossR1 = glow(tube([trp(0.30,-0.72,1.10,2.60,1.1,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossR2 = glow(tube([trp(0.30,-0.45,0.50,2.00,2.2,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossR3 = glow(tube([trp(0.30,-0.18,1.40,3.00,3.3,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossR4 = glow(tube([trp(0.30,0.09,0.70,2.20,4.4,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossR5 = glow(tube([trp(0.30,0.36,1.60,2.90,5.5,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossR6 = glow(tube([trp(0.30,0.63,0.40,1.80,0.6,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossR7 = glow(tube([trp(0.30,-0.52,-0.75,0.30,2.4,0.05,i) for i in range(14)], r=0.0070))
+BR_CrossR8 = glow(tube([trp(0.30,0.45,-0.75,0.30,4.8,0.05,i) for i in range(14)], r=0.0070))
+BR_FrontR2 = glow(tube([trp(0.30,-0.56,-2.70,-0.55,3.7,0.045,i) for i in range(14)], r=0.0070))
+BR_FrontR3 = glow(tube([trp(0.30,-0.34,-2.55,-0.70,5.0,0.045,i) for i in range(14)], r=0.0070))
+BR_FrontR4 = glow(tube([trp(0.30,-0.12,-2.85,-0.60,1.6,0.05,i) for i in range(14)], r=0.0070))
+BR_FrontR5 = glow(tube([trp(0.30,0.16,-2.85,-0.60,3.0,0.05,i) for i in range(14)], r=0.0070))
+BR_FrontR6 = glow(tube([trp(0.30,0.42,-2.85,-0.60,4.4,0.05,i) for i in range(14)], r=0.0070))
+BR_LowR1 = glow(tube([trp(0.30,-0.80,-3.00,-1.55,1.8,0.05,i) for i in range(14)], r=0.0070))
+BR_LowR2 = glow(tube([trp(0.30,-0.68,-2.45,-0.85,3.5,0.055,i) for i in range(14)], r=0.0070))
+BR_LowR3 = glow(tube([trp(0.30,-0.42,-3.00,-1.20,4.9,0.055,i) for i in range(14)], r=0.0070))
+
+# ---------------------------------------------------------------- face rings
+BR_HorL1 = glow(tube([hp(-0.30,1.39,0.4,i) for i in range(42)], r=0.0065))
+BR_HorL2 = glow(tube([hp(-0.30,1.55,1.9,i) for i in range(42)], r=0.0065))
+BR_HorL3 = glow(tube([hp(-0.30,1.71,3.2,i) for i in range(42)], r=0.0065))
+BR_HorL4 = glow(tube([hp(-0.30,1.87,4.6,i) for i in range(42)], r=0.0065))
+BR_HorR1 = glow(tube([hp(0.30,1.37,1.1,i) for i in range(42)], r=0.0065))
+BR_HorR2 = glow(tube([hp(0.30,1.53,2.6,i) for i in range(42)], r=0.0065))
+BR_HorR3 = glow(tube([hp(0.30,1.69,3.9,i) for i in range(42)], r=0.0065))
+BR_HorR4 = glow(tube([hp(0.30,1.85,5.2,i) for i in range(42)], r=0.0065))
+
+# ---------------------------------------------------------------- cerebellum
+BR_Cereb1 = glow(tube([cp(-0.60,0.0,i) for i in range(30)], r=0.0055))
+BR_Cereb2 = glow(tube([cp(-0.20,1.0,i) for i in range(30)], r=0.0055))
+BR_Cereb3 = glow(tube([cp(0.20,2.0,i) for i in range(30)], r=0.0055))
+BR_Cereb4 = glow(tube([cp(0.60,3.0,i) for i in range(30)], r=0.0055))
+
+# ---------------------------------------------------------------- stem
+BR_Stem = cone(0.10,0.055,0.75,segs=24,z0=0.700) | mat("M_Brain_Beam", color=(0.20,0.85,1.0), emissive=(0.10,0.80,1.0), emissive_strength=1.15, roughness=0.3) | smooth(45)
+BR_StemBase = dark(cyl(0.16,0.08,24,z0=0.640)) | bevel('top_rim',0.008,2)
+BR_StemRing = glow(revolve([(0.155,0),(0.175,0),(0.175,0.012),(0.155,0.012),(0.155,0)], segs=48) | move(0,0,0.710) | smooth(30))
+
+# ---------------------------------------------------------------- plinth
+BR_Plinth = dark(box(1.36,1.36,0.060,z0=0.580)) | bevel('vertical',0.050,3)
+BR_Frame1 = glow(extrude2d([(-0.620,-0.620),(0.620,-0.620),(0.620,0.620),(-0.620,0.620)], 0.640, 0.652, holes=[[(-0.595,-0.595),(-0.595,0.595),(0.595,0.595),(0.595,-0.595)]]) | smooth(30))
+BR_Frame2 = glow(extrude2d([(-0.440,-0.440),(0.440,-0.440),(0.440,0.440),(-0.440,0.440)], 0.640, 0.652, holes=[[(-0.415,-0.415),(-0.415,0.415),(0.415,0.415),(0.415,-0.415)]]) | smooth(30))
+BR_Frame3 = glow(extrude2d([(-0.270,-0.270),(0.270,-0.270),(0.270,0.270),(-0.270,0.270)], 0.640, 0.652, holes=[[(-0.245,-0.245),(-0.245,0.245),(0.245,0.245),(0.245,-0.245)]]) | smooth(30))
+BR_Pad = box(0.360,0.360,0.014, at=(0,0,0.647)) | mat("M_Brain_Pad", color=(0.30,0.90,1.0), emissive=(0.15,0.80,1.0), emissive_strength=1.60, roughness=0.3) | smooth(30)
+BR_Node1 = glow(box(0.070,0.070,0.010, at=(0.520,0.520,0.645)))
+BR_Node2 = glow(box(0.070,0.070,0.010, at=(-0.520,0.520,0.645)))
+BR_Node3 = glow(box(0.070,0.070,0.010, at=(0.520,-0.520,0.645)))
+BR_Node4 = glow(box(0.070,0.070,0.010, at=(-0.520,-0.520,0.645)))
+
+BR_Plinth

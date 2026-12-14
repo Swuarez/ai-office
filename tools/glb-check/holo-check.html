@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Brain hologram check</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #04060b; overflow: hidden; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; left: 16px; top: 14px; color: #c9d2e3;
+    font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+    background: rgba(10, 12, 20, 0.72); border: 1px solid rgba(120, 140, 200, 0.25);
+    border-radius: 8px; padding: 10px 12px; white-space: pre;
+  }
+  #hud b { color: #fff; font-weight: 600; }
+  #hud .dim { color: #7b869e; }
+</style>
+</head>
+<body>
+<div id="hud">loading…</div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/tools/glb-check/node_modules/three/build/three.module.js",
+    "three/addons/": "/tools/glb-check/node_modules/three/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const hud = document.getElementById('hud');
+const params = new URLSearchParams(location.search);
+const WITH_BASE = params.get('base') === '1';
+const WITH_HUB = params.get('hub') === '1';
+const ROOM_PARAM = params.get('room');
+const WITH_ROOM = ROOM_PARAM !== null;
+const NO_STEM = params.get('nostem') === '1';
+const BEAM = params.get('beam') === '1';
+const SCALE = parseFloat(params.get('scale') || '0');
+const W = 1400, H = 900;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x04060b);
+scene.fog = new THREE.FogExp2(0x04060b, 0.022);
+
+const camera = new THREE.PerspectiveCamera(32, W / H, 0.05, 120);
+camera.position.set(3.2, 2.8, 5.6);
+camera.lookAt(0, 1.55, 0);
+
+const composer = new EffectComposer(renderer);
+composer.setSize(W, H);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.55, 0.40, 0.70);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+scene.add(new THREE.HemisphereLight(0x1b2745, 0x04050a, 0.5));
+const key = new THREE.DirectionalLight(0xffffff, 1.1);
+key.position.set(4, 7, 5);
+scene.add(key);
+const fill = new THREE.DirectionalLight(0x8fb4d8, 0.45);
+fill.position.set(-5, 3, 4);
+scene.add(fill);
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(16, 96),
+  new THREE.MeshStandardMaterial({ color: 0x07080d, roughness: 0.92 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.002;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const loader = new GLTFLoader();
+if (WITH_HUB) {
+  const hubGltf = await loader.loadAsync('/assets/3d/office/hub_deck.glb?v=' + Date.now());
+  const hub = hubGltf.scene;
+  hub.traverse(o => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if (o.material) o.material.envMapIntensity = 0.5;
+    }
+  });
+  scene.add(hub);
+}
+// Each room on its own pod at its spoke end. Sculta spoke angle (from +X):
+// Coding 135 -> glTF centre (-6.20,-6.20), Content 45 -> (6.20,-6.20),
+// Research 270 -> (0,8.77). Room entry faces +Z local; rotY turns it to the hub.
+const ROOM_SPOTS = {
+  coding:   { file: 'room_coding.glb',   rotY: 45,   pos: [-6.20, 0, -6.20] },
+  content:  { file: 'room_content.glb',  rotY: -45,  pos: [ 6.20, 0, -6.20] },
+  research: { file: 'room_research.glb', rotY: 180,  pos: [ 0,    0,  8.77] },
+};
+if (WITH_ROOM) {
+  const names = ROOM_PARAM === 'all' ? Object.keys(ROOM_SPOTS)
+    : [ROOM_PARAM === '1' ? 'coding' : ROOM_PARAM];
+  const roomsGroup = new THREE.Group();
+  for (const name of names) {
+    const spot = ROOM_SPOTS[name];
+    const roomGltf = await loader.loadAsync('/assets/3d/office/' + spot.file + '?v=' + Date.now());
+    const room = roomGltf.scene;
+    room.traverse(o => {
+      if (o.isMesh) {
+        const glass = !!(o.material && o.material.transparent);
+        o.castShadow = !glass;
+        o.receiveShadow = true;
+        if (o.material) o.material.envMapIntensity = 0.5;
+      }
+    });
+    room.rotation.y = THREE.MathUtils.degToRad(spot.rotY);
+    room.position.set(...spot.pos);
+    roomsGroup.add(room);
+    // Review-only fill inside the pod; content rooms sit on the key light's shadow side.
+    const roomFill = new THREE.PointLight(0xffe6c8, 9, 8, 2);
+    roomFill.position.copy(room.position).add(new THREE.Vector3(0, 2.6, 0));
+    scene.add(roomFill);
+  }
+  scene.add(roomsGroup);
+  const roomKey = new THREE.DirectionalLight(0xffffff, 1.25);
+  roomKey.position.set(-2, 9, 2);
+  scene.add(roomKey);
+  window.__room = roomsGroup;
+}
+const gltf = await loader.loadAsync('/assets/3d/office/brain_hologram_v1.glb?v=' + Date.now());
+const root = gltf.scene;
+scene.add(root);
+
+root.updateMatrixWorld(true);
+const box = new THREE.Box3().setFromObject(root);
+const size = new THREE.Vector3();
+box.getSize(size);
+const center = new THREE.Vector3();
+box.getCenter(center);
+
+// Normalize only if the export scale is clearly not metres.
+let fit = 1;
+const maxDim = Math.max(size.x, size.y, size.z);
+if (SCALE > 0) fit = SCALE;
+else if (maxDim > 4) fit = 1.6 / maxDim;
+else if (maxDim < 0.25) fit = 1.2 / maxDim;
+root.scale.multiplyScalar(fit);
+root.updateMatrixWorld(true);
+const box2 = new THREE.Box3().setFromObject(root);
+const center2 = new THREE.Vector3();
+box2.getCenter(center2);
+
+// Float the brain above the floor at hub height.
+const bottom = parseFloat(params.get('bottom') || '1.30');
+root.position.y += bottom - box2.min.y;
+root.position.x -= center2.x;
+root.position.z -= center2.z;
+root.updateMatrixWorld(true);
+
+const box3 = new THREE.Box3().setFromObject(root);
+const size3 = new THREE.Vector3();
+box3.getSize(size3);
+
+if (WITH_BASE) {
+  const baseGltf = await loader.loadAsync('/assets/3d/office/brain_pad_v1.glb?v=' + Date.now());
+  scene.add(baseGltf.scene);
+
+  if (BEAM) {
+    const k = fit / 0.95;
+
+    // Soft pool of light where the projection lands at the base of the brain.
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g2 = c.getContext('2d');
+    const grad = g2.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grad.addColorStop(0.00, 'rgba(190,245,255,0.95)');
+    grad.addColorStop(0.35, 'rgba(80,205,255,0.45)');
+    grad.addColorStop(0.72, 'rgba(30,140,255,0.10)');
+    grad.addColorStop(1.00, 'rgba(0,0,0,0)');
+    g2.fillStyle = grad;
+    g2.fillRect(0, 0, 256, 256);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: tex,
+      color: 0xffffff,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      opacity: 0.30,
+    }));
+    glow.scale.set(1.55 * k, 0.85 * k, 1);
+    glow.position.set(0, bottom + 0.06, 0);
+    scene.add(glow);
+    window.__brainGlow = glow;
+  }
+}
+
+let tris = 0;
+root.traverse(o => {
+  if (!o.isMesh) return;
+  const g = o.geometry;
+  tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+  o.castShadow = false;
+  o.receiveShadow = false;
+});
+
+const mixer = new THREE.AnimationMixer(root);
+for (const clip of gltf.animations) mixer.clipAction(clip).play();
+
+hud.innerHTML =
+  '<b>brain_hologram_v1.glb</b>\n' +
+  '<span class="dim">nodes:</span> ' + (gltf.parser.json.nodes || []).length +
+  '   <span class="dim">meshes:</span> ' + (gltf.parser.json.meshes || []).length +
+  '   <span class="dim">tris:</span> ' + Math.round(tris) + '\n' +
+  '<span class="dim">raw size:</span> ' + size.x.toFixed(2) + ' × ' + size.y.toFixed(2) + ' × ' + size.z.toFixed(2) + ' m\n' +
+  '<span class="dim">fit:</span> ' + fit.toFixed(3) + '   <span class="dim">placed:</span> ' + size3.x.toFixed(2) + ' × ' + size3.y.toFixed(2) + ' × ' + size3.z.toFixed(2) + '\n' +
+  '<span class="dim">bottom:</span> y=' + box3.min.y.toFixed(2) + '   <span class="dim">crown:</span> y=' + box3.max.y.toFixed(2) + '\n' +
+  '<span class="dim">clips:</span> ' + gltf.animations.map(a => a.name + ' ' + a.duration.toFixed(2) + 's').join(', ') + '\n' +
+  '<span class="dim">emissive:</span> baked   <span class="dim">bloom</span> ' + bloom.strength.toFixed(2);
+
+window.holoDebug = { scene, camera, renderer, composer, root, gltf, bloom, mixer, THREE };
+console.log('holo hierarchy', gltf.parser.json.nodes);
+
+let t0 = performance.now();
+let phase = null;
+function frame() {
+  const t = phase ?? (performance.now() - t0) / 1000;
+  mixer.setTime(t % 8.0);
+  composer.render();
+  requestAnimationFrame(frame);
+}
+frame();
+
+window.setPhase = (v) => { phase = v; };
+window.captureView = async (name, px, py, pz, tx, ty, tz, w = W, h = H, at = null) => {
+  if (at != null) { phase = at; mixer.setTime(at); }
+  camera.position.set(px, py, pz);
+  camera.lookAt(tx, ty, tz);
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  composer.render();
+  const data = renderer.domElement.toDataURL('image/png');
+  const r = await fetch('/snap', { method: 'POST', headers: { 'x-snap-name': name }, body: data });
+  renderer.setSize(W, H);
+  composer.setSize(W, H);
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+  camera.position.set(3.2, 2.8, 5.6);
+  camera.lookAt(0, 1.55, 0);
+  phase = null;
+  return await r.text();
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+# AI Office — central hub deck
+# Sculta-Pipe source. Z-up, meters. Export with scene=true.
+# 12 parts, 4,476 tris. Deck Ø7.26 m, dais Ø2.48 m, three 1.55 m walkways.
+
+units("m")
+
+# ---- central hub deck (tray with flush floor plate) -------------------
+HUB_Deck = revolve([(0,0),(3.50,0),(3.63,0.09),(3.63,0.30),(3.57,0.35),(3.42,0.35),(3.38,0.29),(3.30,0.29),(0,0.29)], segs=72) | mat("M_Hub_Deck", color=(0.185,0.200,0.235), roughness=0.88) | smooth(45)
+
+HUB_Plate = cyl(3.28,0.060,72,z0=0.290) | mat("M_Hub_Plate", color=(0.295,0.322,0.378), roughness=0.64) | bevel('top_rim',0.010,2) | smooth(45)
+
+# ---- brain dais -------------------------------------------------------
+HUB_DaisBase = cyl(1.52,0.100,72,z0=0.350) | mat("M_Hub_DaisBase", color=(0.150,0.163,0.195), roughness=0.80) | bevel('top_rim',0.014,2) | smooth(45)
+
+HUB_Dais = cyl(1.24,0.130,72,z0=0.450) | mat("M_Hub_Dais", color=(0.355,0.385,0.450), roughness=0.46, metallic=0.15) | bevel('top_rim',0.024,3) | smooth(45)
+
+# flat glowing inlay at the foot of the dais
+HUB_Ring = revolve([(1.330,0),(1.400,0),(1.400,0.016),(1.330,0.016),(1.330,0)], segs=72) | move(0,0,0.442) | mat("M_Hub_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=1.0, roughness=0.35) | smooth(30)
+
+# thin edge light sunk into the deck wall
+HUB_Edge = revolve([(3.596,0),(3.634,0),(3.634,0.022),(3.596,0.022),(3.596,0)], segs=96) | move(0,0,0.100) | mat("M_Hub_Edge", color=(0.72,0.86,0.98), emissive=(0.55,0.78,1.0), emissive_strength=0.9, roughness=0.4) | smooth(30)
+
+# ---- three walkable spokes -------------------------------------------
+# Coding 135°, Content 45°, Research 270° (angles from +X)
+HUB_Spoke_Coding = box(2.70,1.55,0.350,z0=0) | bevel('vertical',0.20,4) | rot(0,0,135) | move(-4.55*0.7071,4.55*0.7071,0) | mat("M_Hub_Spoke", color=(0.230,0.250,0.295), roughness=0.76) | smooth(40)
+HUB_Spoke_Content = box(2.70,1.55,0.350,z0=0) | bevel('vertical',0.20,4) | rot(0,0,45) | move(4.55*0.7071,4.55*0.7071,0) | mat("M_Hub_Spoke", color=(0.230,0.250,0.295), roughness=0.76) | smooth(40)
+HUB_Spoke_Research = box(2.70,1.55,0.350,z0=0) | bevel('vertical',0.20,4) | rot(0,0,270) | move(0,-4.55,0) | mat("M_Hub_Spoke", color=(0.230,0.250,0.295), roughness=0.76) | smooth(40)
+
+HUB_Guide_Coding = box(2.30,0.080,0.020,z0=0.335) | rot(0,0,135) | move(-4.55*0.7071,4.55*0.7071,0) | mat("M_Hub_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=1.0, roughness=0.35) | smooth(30)
+HUB_Guide_Content = box(2.30,0.080,0.020,z0=0.335) | rot(0,0,45) | move(4.55*0.7071,4.55*0.7071,0) | mat("M_Hub_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=1.0, roughness=0.35) | smooth(30)
+HUB_Guide_Research = box(2.30,0.080,0.020,z0=0.335) | rot(0,0,270) | move(0,-4.55,0) | mat("M_Hub_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=1.0, roughness=0.35) | smooth(30)
+
+HUB_Deck

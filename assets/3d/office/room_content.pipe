@@ -1,0 +1,181 @@
+# AI Office — Content room
+# Sculta-Pipe source. Z-up, meters.
+# Plate top (robot floor) is z=0.382; hub spoke top is z=0.35.
+# Authored with the entry at -Y; the GLB entry faces +Z.
+# 4.2 x 3.7 pod, glass-walled, studio set + edit bay + lounge.
+
+units("m")
+
+# rounded pod outline, 4.2 x 3.7, corner radius 0.85
+POD = [[2.1,1],[2.071,1.22],[1.9861,1.425],[1.851,1.601],[1.675,1.7361],[1.47,1.821],[1.25,1.85],[-1.25,1.85],[-1.47,1.821],[-1.675,1.7361],[-1.851,1.601],[-1.9861,1.425],[-2.071,1.22],[-2.1,1],[-2.1,-1],[-2.071,-1.22],[-1.9861,-1.425],[-1.851,-1.601],[-1.675,-1.7361],[-1.47,-1.821],[-1.25,-1.85],[1.25,-1.85],[1.47,-1.821],[1.675,-1.7361],[1.851,-1.601],[1.9861,-1.425],[2.071,-1.22],[2.1,-1]]
+RIM = [[2.16,1],[2.129,1.2355],[2.0381,1.455],[1.8935,1.6435],[1.705,1.7881],[1.4855,1.879],[1.25,1.91],[-1.25,1.91],[-1.4855,1.879],[-1.705,1.7881],[-1.8935,1.6435],[-2.0381,1.455],[-2.129,1.2355],[-2.16,1],[-2.16,-1],[-2.129,-1.2355],[-2.0381,-1.455],[-1.8935,-1.6435],[-1.705,-1.7881],[-1.4855,-1.879],[-1.25,-1.91],[1.25,-1.91],[1.4855,-1.879],[1.705,-1.7881],[1.8935,-1.6435],[2.0381,-1.455],[2.129,-1.2355],[2.16,-1]]
+PLATE = [[1.86,0.99],[1.8389,1.1505],[1.7769,1.3],[1.6784,1.4284],[1.55,1.5269],[1.4005,1.5889],[1.24,1.61],[-1.24,1.61],[-1.4005,1.5889],[-1.55,1.5269],[-1.6784,1.4284],[-1.7769,1.3],[-1.8389,1.1505],[-1.86,0.99],[-1.86,-0.99],[-1.8389,-1.1505],[-1.7769,-1.3],[-1.6784,-1.4284],[-1.55,-1.5269],[-1.4005,-1.5889],[-1.24,-1.61],[1.24,-1.61],[1.4005,-1.5889],[1.55,-1.5269],[1.6784,-1.4284],[1.7769,-1.3],[1.8389,-1.1505],[1.86,-0.99]]
+
+# wall band, 0.10 thick, 1.62 door at -Y
+BAND = [[0.81,-1.6],[1.24,-1.6],[1.3979,-1.5792],[1.545,-1.5183],[1.6713,-1.4213],[1.7683,-1.295],[1.8292,-1.1479],[1.85,-0.99],[1.85,0.99],[1.8292,1.1479],[1.7683,1.295],[1.6713,1.4213],[1.545,1.5183],[1.3979,1.5792],[1.24,1.6],[-1.24,1.6],[-1.3979,1.5792],[-1.545,1.5183],[-1.6713,1.4213],[-1.7683,1.295],[-1.8292,1.1479],[-1.85,0.99],[-1.85,-0.99],[-1.8292,-1.1479],[-1.7683,-1.295],[-1.6713,-1.4213],[-1.545,-1.5183],[-1.3979,-1.5792],[-1.24,-1.6],[-0.81,-1.6],[-0.81,-1.5],[-1.24,-1.5],[-1.372,-1.4826],[-1.495,-1.4317],[-1.6006,-1.3506],[-1.6817,-1.245],[-1.7326,-1.122],[-1.75,-0.99],[-1.75,0.99],[-1.7326,1.122],[-1.6817,1.245],[-1.6006,1.3506],[-1.495,1.4317],[-1.372,1.4826],[-1.24,1.5],[1.24,1.5],[1.372,1.4826],[1.495,1.4317],[1.6006,1.3506],[1.6817,1.245],[1.7326,1.122],[1.75,0.99],[1.75,-0.99],[1.7326,-1.122],[1.6817,-1.245],[1.6006,-1.3506],[1.495,-1.4317],[1.372,-1.4826],[1.24,-1.5],[0.81,-1.5]]
+
+# ---- pod --------------------------------------------------------------
+ROOM_Floor = extrude2d(POD, 0, 0.35) | mat("M_Room_Floor", color=(0.185,0.200,0.235), roughness=0.88) | smooth(45)
+
+ROOM_Rim = extrude2d(RIM, 0, 0.41, holes=[POD]) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | bevel('top_rim',0.018,3) | smooth(40)
+
+ROOM_Plate = extrude2d(PLATE, 0.35, 0.382) | mat("M_Room_Plate", color=(0.262,0.285,0.332), roughness=0.62) | bevel('top_rim',0.012,2) | smooth(40)
+
+# ---- entry lip, flush with the spoke deck -----------------------------
+ROOM_Lip = box(1.62,1.10,0.35,z0=0) | bevel('vertical',0.14,4) | move(0,-2.32,0) | mat("M_Room_Floor", color=(0.185,0.200,0.235), roughness=0.88) | smooth(40)
+
+ROOM_Guide = box(0.08,2.60,0.014,z0=0.382) | move(0,-0.50,0) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.06, roughness=0.35) | smooth(30)
+
+ROOM_LipGuide = box(0.08,0.98,0.010,z0=0.352) | move(0,-2.35,0) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.06, roughness=0.35) | smooth(30)
+
+# ---- walls: solid base, glass, cap -----------------------------------
+ROOM_WallBase = extrude2d(BAND, 0.382, 0.64) | mat("M_Room_Wall", color=(0.238,0.258,0.302), roughness=0.84) | smooth(40)
+
+ROOM_WallGlass = extrude2d(BAND, 0.64, 1.42) | mat("M_Room_Glass", color=(0.36,0.52,0.62,0.16), alpha=0.16, roughness=0.10) | smooth(30)
+
+ROOM_WallCap = extrude2d(BAND, 1.42, 1.47) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | bevel('top_rim',0.010,2) | smooth(40)
+
+ROOM_WallPostFL = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(-1.636,-1.386,0)
+ROOM_WallPostFR = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(1.636,-1.386,0)
+ROOM_WallPostBL = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(-1.636,1.386,0)
+ROOM_WallPostBR = box(0.07,0.07,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(1.636,1.386,0)
+ROOM_WallPostBack = box(0.07,0.10,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(0,1.55,0)
+ROOM_WallPostDoorL = box(0.07,0.11,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(-0.845,-1.55,0)
+ROOM_WallPostDoorR = box(0.07,0.11,1.088,z0=0.382) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(0.845,-1.55,0)
+
+ROOM_WallHeader = box(1.76,0.11,0.05,z0=1.42) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(0,-1.55,0)
+
+ROOM_DoorSign = box(0.50,0.012,0.020,z0=1.437) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.2, roughness=0.35) | smooth(20) | move(0,-1.612,0)
+
+# ---- set wall: acoustic slats, ON AIR sign, media console ------------
+SET_Slat1 = box(0.34,0.06,0.76,z0=0.66) | mat("M_Room_Acoustic", color=(0.345,0.285,0.285), roughness=0.94) | bevel('vertical',0.012,2) | smooth(35) | move(-0.88,1.46,0)
+SET_Slat2 = box(0.34,0.06,0.76,z0=0.66) | mat("M_Room_Acoustic", color=(0.345,0.285,0.285), roughness=0.94) | bevel('vertical',0.012,2) | smooth(35) | move(-0.44,1.46,0)
+SET_Slat3 = box(0.34,0.06,0.76,z0=0.66) | mat("M_Room_Acoustic", color=(0.345,0.285,0.285), roughness=0.94) | bevel('vertical',0.012,2) | smooth(35) | move(0,1.46,0)
+SET_Slat4 = box(0.34,0.06,0.76,z0=0.66) | mat("M_Room_Acoustic", color=(0.345,0.285,0.285), roughness=0.94) | bevel('vertical',0.012,2) | smooth(35) | move(0.44,1.46,0)
+SET_Slat5 = box(0.34,0.06,0.76,z0=0.66) | mat("M_Room_Acoustic", color=(0.345,0.285,0.285), roughness=0.94) | bevel('vertical',0.012,2) | smooth(35) | move(0.88,1.46,0)
+
+SET_OnAirFrame = box(0.40,0.03,0.15,z0=1.475) | mat("M_Room_Rim", color=(0.230,0.250,0.295), roughness=0.76) | smooth(20) | move(0,1.47,0)
+
+SET_OnAir = box(0.34,0.02,0.10,z0=1.500) | mat("M_Room_OnAir", color=(0.300,0.100,0.085), emissive=(0.95,0.26,0.20), emissive_strength=1.0, roughness=0.40) | smooth(20) | move(0,1.445,0)
+
+SET_Console = box(1.90,0.30,0.26,z0=0.382) | mat("M_Room_Bench", color=(0.238,0.256,0.298), roughness=0.82) | bevel('top_rim',0.014,2) | smooth(40) | move(0,1.320,0)
+
+SET_ConsoleGlow = box(1.80,0.008,0.012,z0=0.398) | mat("M_Room_Glow", color=(0.34,0.92,0.68), emissive=(0.20,0.95,0.58), emissive_strength=0.10, roughness=0.35) | smooth(12) | move(0,1.172,0)
+
+# ---- media console props ---------------------------------------------
+SET_BookA = box(0.20,0.14,0.035,z0=0.642) | mat("M_Room_BookA", color=(0.520,0.400,0.220), roughness=0.88) | smooth(15) | move(-0.35,1.300,0)
+SET_BookB = box(0.18,0.13,0.030,z0=0.677) | mat("M_Room_BookB", color=(0.220,0.400,0.380), roughness=0.88) | smooth(15) | move(-0.34,1.300,0)
+SET_BookC = box(0.16,0.12,0.030,z0=0.707) | mat("M_Room_BookC", color=(0.300,0.330,0.400), roughness=0.88) | smooth(15) | move(-0.33,1.310,0)
+
+SET_PropPot = cyl(0.065,0.085,20,z0=0.642) | mat("M_Room_Pot", color=(0.135,0.145,0.175), roughness=0.80) | smooth(30) | move(0.84,1.310,0)
+SET_PropPlant = sphere(0.095) | scale(1,1,1.25) | move(0.84,1.310,0.790) | mat("M_Room_Plant", color=(0.305,0.525,0.405), roughness=0.85) | smooth(40)
+
+SET_BookD = box(0.03,0.11,0.19,z0=0.642) | mat("M_Room_BookA", color=(0.520,0.400,0.220), roughness=0.88) | smooth(15) | move(-0.72,1.340,0)
+SET_BookE = box(0.03,0.11,0.17,z0=0.642) | mat("M_Room_BookB", color=(0.220,0.400,0.380), roughness=0.88) | smooth(15) | move(-0.685,1.340,0)
+SET_BookF = box(0.03,0.11,0.20,z0=0.642) | mat("M_Room_BookC", color=(0.300,0.330,0.400), roughness=0.88) | smooth(15) | move(-0.650,1.340,0)
+SET_BookG = box(0.03,0.11,0.16,z0=0.642) | mat("M_Room_BookA", color=(0.520,0.400,0.220), roughness=0.88) | smooth(15) | move(-0.615,1.340,0)
+
+# ---- podcast mic beside the interview stool ---------------------------
+SET_MicBase = cyl(0.12,0.016,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(1.00,0.83,0)
+SET_MicPole = cyl(0.016,0.740,12,z0=0.398) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(1.00,0.83,0)
+SET_MicBody = cyl(0.055,0.130,20,z0=1.138) | mat("M_Room_Mic", color=(0.085,0.090,0.105), metallic=0.35, roughness=0.45) | smooth(35) | move(1.00,0.83,0)
+SET_MicCollar = torus(0.058,0.010) | move(1.00,0.83,1.142) | mat("M_Room_Mic", color=(0.085,0.090,0.105), metallic=0.35, roughness=0.45) | smooth(35)
+SET_MicCage = sphere(0.062) | move(1.00,0.83,1.292) | mat("M_Room_Mic", color=(0.085,0.090,0.105), metallic=0.35, roughness=0.45) | smooth(35)
+
+# ---- interview stool --------------------------------------------------
+SET_StoolSeat = cyl(0.17,0.040,24,z0=0.570) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.008,2) | smooth(35) | move(0.40,0.55,0)
+SET_StoolCushion = cyl(0.155,0.030,24,z0=0.610) | mat("M_Room_SeatWarm", color=(0.420,0.320,0.290), roughness=0.92) | bevel('top_rim',0.008,2) | smooth(35) | move(0.40,0.55,0)
+SET_StoolBack = box(0.36,0.045,0.280,z0=0.610) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.010,2) | smooth(35) | move(0.40,0.735,0)
+SET_StoolPad = box(0.32,0.025,0.220,z0=0.645) | mat("M_Room_SeatWarm", color=(0.420,0.320,0.290), roughness=0.92) | bevel('top_rim',0.008,2) | smooth(35) | move(0.40,0.705,0)
+SET_StoolPost = cyl(0.026,0.170,16,z0=0.400) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(0.40,0.55,0)
+SET_StoolFoot = cyl(0.15,0.020,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(0.40,0.55,0)
+SET_StoolRailL = box(0.030,0.200,0.030,z0=0.598) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(20) | move(0.28,0.655,0)
+SET_StoolRailR = box(0.030,0.200,0.030,z0=0.598) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(20) | move(0.52,0.655,0)
+
+# ---- camera tripod, lens toward the stool ----------------------------
+SET_TripodLegA = tube([(0.40,-0.80,0.790),(0.40,-0.520,0.383)],r=0.012) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(25)
+SET_TripodLegB = tube([(0.40,-0.80,0.790),(0.157,-0.935,0.383)],r=0.012) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(25)
+SET_TripodLegC = tube([(0.40,-0.80,0.790),(0.643,-0.935,0.383)],r=0.012) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(25)
+SET_TripodHub = cyl(0.032,0.050,16,z0=0.770) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(25) | move(0.40,-0.80,0)
+SET_TripodColumn = cyl(0.020,0.150,12,z0=0.800) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(25) | move(0.40,-0.80,0)
+SET_CamHead = box(0.08,0.08,0.040,z0=0.940) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(20) | move(0.40,-0.80,0)
+
+SET_CamBody = box(0.22,0.16,0.14,z0=0.980) | mat("M_Room_Camera", color=(0.105,0.115,0.140), roughness=0.55) | bevel('vertical',0.010,2) | smooth(30) | move(0.40,-0.80,0)
+SET_CamLens = box(0.09,0.10,0.09,z0=1.005) | move(0,0.120,0) | mat("M_Room_Camera", color=(0.105,0.115,0.140), roughness=0.55) | smooth(25) | move(0.40,-0.80,0)
+SET_CamGlass = box(0.065,0.010,0.065,z0=1.020) | move(0,0.176,0) | mat("M_Room_Lens", color=(0.045,0.075,0.115), emissive=(0.10,0.30,0.55), emissive_strength=0.35, roughness=0.20) | smooth(20) | move(0.40,-0.80,0)
+SET_CamMonitor = box(0.10,0.030,0.075,z0=1.120) | move(0,-0.085,0) | mat("M_Room_Monitor", color=(0.060,0.065,0.080), emissive=(0.30,0.44,0.62), emissive_strength=0.45, roughness=0.40) | smooth(20) | move(0.40,-0.80,0)
+SET_CamHandle = box(0.05,0.090,0.022,z0=1.120) | move(0,0.030,0) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(20) | move(0.40,-0.80,0)
+
+# ---- key softbox, left of the set -------------------------------------
+SET_SoftBase = cyl(0.18,0.018,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(-1.14,1.02,0)
+SET_SoftPole = cyl(0.022,0.780,12,z0=0.400) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(-1.14,1.02,0)
+SET_SoftFrame = box(0.06,0.58,0.68,z0=1.100) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('vertical',0.010,2) | smooth(25) | move(-1.14,1.02,0)
+SET_SoftFace = box(0.02,0.52,0.62,z0=1.130) | mat("M_Room_Softbox", color=(0.880,0.870,0.820), emissive=(0.98,0.94,0.86), emissive_strength=0.45, roughness=0.55) | smooth(20) | move(-1.11,1.02,0)
+
+# ---- rim panel, right of the set --------------------------------------
+SET_RimBase = cyl(0.14,0.016,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(1.28,0.55,0)
+SET_RimPole = cyl(0.020,0.920,12,z0=0.398) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(1.28,0.55,0)
+SET_RimFrame = box(0.05,0.22,0.46,z0=1.280) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('vertical',0.008,2) | smooth(25) | move(1.28,0.55,0)
+SET_RimFace = box(0.02,0.17,0.39,z0=1.305) | mat("M_Room_RimLight", color=(0.620,0.720,0.820), emissive=(0.42,0.62,0.85), emissive_strength=0.30, roughness=0.50) | smooth(20) | move(1.255,0.55,0)
+
+# ---- edit desk on the right wall --------------------------------------
+EDIT_Top = box(0.48,0.95,0.035,z0=0.745) | mat("M_Room_Desk", color=(0.300,0.330,0.390), roughness=0.58) | bevel('top_rim',0.010,2) | smooth(40) | move(1.51,-0.515,0)
+
+EDIT_LegA = box(0.44,0.035,0.363,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.51,-0.965,0)
+EDIT_LegB = box(0.44,0.035,0.363,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.51,-0.065,0)
+EDIT_Modesty = box(0.03,0.89,0.20,z0=0.530) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.705,-0.515,0)
+
+EDIT_ScreenA = box(0.035,0.44,0.28,z0=0.855) | rot(0,0,12) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.60) | smooth(25) | move(1.535,-0.76,0)
+EDIT_PanelA = box(0.006,0.40,0.24,z0=0.875) | rot(0,0,12) | move(-0.0205,0,0) | mat("M_Room_Screen", color=(0.070,0.082,0.105), emissive=(0.05,0.20,0.36), emissive_strength=0.45, roughness=0.35) | smooth(20) | move(1.535,-0.76,0)
+EDIT_ScreenB = box(0.035,0.44,0.28,z0=0.855) | rot(0,0,12) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.60) | smooth(25) | move(1.535,-0.27,0)
+EDIT_PanelB = box(0.006,0.40,0.24,z0=0.875) | rot(0,0,12) | move(-0.0205,0,0) | mat("M_Room_ScreenWarm", color=(0.075,0.070,0.085), emissive=(0.36,0.19,0.07), emissive_strength=0.40, roughness=0.35) | smooth(20) | move(1.535,-0.27,0)
+
+EDIT_StandA = box(0.05,0.06,0.070,z0=0.790) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.575,-0.76,0)
+EDIT_StandB = box(0.05,0.06,0.070,z0=0.790) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.575,-0.27,0)
+EDIT_FootA = box(0.10,0.16,0.012,z0=0.780) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.575,-0.76,0)
+EDIT_FootB = box(0.10,0.16,0.012,z0=0.780) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.575,-0.27,0)
+
+EDIT_KeyA = box(0.07,0.24,0.012,z0=0.782) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.35,-0.76,0)
+EDIT_KeyB = box(0.07,0.24,0.012,z0=0.782) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.35,-0.27,0)
+EDIT_Mouse = box(0.055,0.085,0.015,z0=0.782) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(20) | move(1.37,-0.50,0)
+EDIT_Mug = cyl(0.034,0.062,16,z0=0.782) | mat("M_Room_Mug", color=(0.550,0.300,0.260), roughness=0.70) | smooth(30) | move(1.38,-0.60,0)
+
+EDIT_ChairSeat = box(0.36,0.38,0.030,z0=0.612) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | bevel('top_rim',0.010,2) | smooth(35) | move(1.03,-0.515,0)
+EDIT_ChairBack = box(0.030,0.38,0.24,z0=0.632) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(35) | move(0.855,-0.515,0)
+EDIT_ChairPost = cyl(0.026,0.210,16,z0=0.400) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(1.03,-0.515,0)
+EDIT_ChairFoot = cyl(0.15,0.020,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.70) | smooth(30) | move(1.03,-0.515,0)
+
+# ---- lounge on the left wall -----------------------------------------
+LOUNGE_RugBorder = box(2.04,1.24,0.004,z0=0.382) | mat("M_Room_RugEdge", color=(0.150,0.165,0.198), roughness=0.96) | smooth(15) | move(-0.25,0.10,0)
+LOUNGE_Rug = box(2.00,1.20,0.006,z0=0.386) | mat("M_Room_Rug", color=(0.230,0.250,0.295), roughness=0.96) | smooth(15) | move(-0.25,0.10,0)
+
+LOUNGE_Base = box(0.46,1.06,0.240,z0=0.382) | mat("M_Room_Fabric", color=(0.240,0.272,0.330), roughness=0.94) | bevel('top_rim',0.020,2) | smooth(35) | move(-1.45,0.05,0)
+LOUNGE_Cushion = box(0.44,0.98,0.080,z0=0.622) | mat("M_Room_Cushion", color=(0.280,0.310,0.365), roughness=0.95) | bevel('top_rim',0.018,2) | smooth(35) | move(-1.44,0.05,0)
+LOUNGE_Back = box(0.12,1.06,0.340,z0=0.622) | mat("M_Room_Fabric", color=(0.240,0.272,0.330), roughness=0.94) | bevel('top_rim',0.016,2) | smooth(35) | move(-1.64,0.05,0)
+LOUNGE_BackCushA = box(0.10,0.46,0.240,z0=0.660) | mat("M_Room_Cushion", color=(0.280,0.310,0.365), roughness=0.95) | bevel('top_rim',0.014,2) | smooth(35) | move(-1.575,-0.235,0)
+LOUNGE_BackCushB = box(0.10,0.46,0.240,z0=0.660) | mat("M_Room_Cushion", color=(0.280,0.310,0.365), roughness=0.95) | bevel('top_rim',0.014,2) | smooth(35) | move(-1.575,0.325,0)
+
+LOUNGE_ArmA = box(0.46,0.10,0.320,z0=0.382) | mat("M_Room_Fabric", color=(0.240,0.272,0.330), roughness=0.94) | bevel('top_rim',0.016,2) | smooth(35) | move(-1.45,-0.510,0)
+LOUNGE_ArmB = box(0.46,0.10,0.320,z0=0.382) | mat("M_Room_Fabric", color=(0.240,0.272,0.330), roughness=0.94) | bevel('top_rim',0.016,2) | smooth(35) | move(-1.45,0.610,0)
+
+LOUNGE_TableTop = cyl(0.22,0.030,28,z0=0.552) | mat("M_Room_Desk", color=(0.300,0.330,0.390), roughness=0.58) | bevel('top_rim',0.008,2) | smooth(40) | move(-0.80,0.05,0)
+LOUNGE_TableColumn = cyl(0.035,0.150,12,z0=0.402) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(30) | move(-0.80,0.05,0)
+LOUNGE_TableBase = cyl(0.12,0.020,20,z0=0.382) | mat("M_Room_Seat", color=(0.170,0.185,0.222), roughness=0.72) | smooth(30) | move(-0.80,0.05,0)
+LOUNGE_TableBook = box(0.22,0.14,0.030,z0=0.582) | mat("M_Room_BookB", color=(0.220,0.400,0.380), roughness=0.88) | smooth(15) | move(-0.80,0.02,0)
+LOUNGE_TableMug = cyl(0.030,0.055,16,z0=0.582) | mat("M_Room_Mug", color=(0.550,0.300,0.260), roughness=0.70) | smooth(30) | move(-0.86,0.14,0)
+
+# ---- shelf above the lounge ------------------------------------------
+LOUNGE_Shelf = box(0.16,0.70,0.035,z0=1.030) | mat("M_Room_Desk", color=(0.300,0.330,0.390), roughness=0.58) | bevel('top_rim',0.006,2) | smooth(25) | move(-1.66,0.05,0)
+
+LOUNGE_ShelfBookA = box(0.03,0.11,0.16,z0=1.065) | mat("M_Room_BookA", color=(0.520,0.400,0.220), roughness=0.88) | smooth(15) | move(-1.66,-0.20,0)
+LOUNGE_ShelfBookB = box(0.03,0.11,0.16,z0=1.065) | mat("M_Room_BookB", color=(0.220,0.400,0.380), roughness=0.88) | smooth(15) | move(-1.66,-0.15,0)
+LOUNGE_ShelfBookC = box(0.03,0.11,0.16,z0=1.065) | mat("M_Room_BookC", color=(0.300,0.330,0.400), roughness=0.88) | smooth(15) | move(-1.66,0.14,0)
+
+# ---- floor plant, back-right corner ----------------------------------
+SET_PlantPot = cyl(0.18,0.24,24,z0=0.382) | mat("M_Room_Pot", color=(0.135,0.145,0.175), roughness=0.80) | smooth(30) | move(1.42,1.28,0)
+SET_PlantStem = cyl(0.030,0.28,12,z0=0.61) | mat("M_Room_Stem", color=(0.22,0.34,0.27), roughness=0.85) | smooth(30) | move(1.42,1.28,0)
+SET_Plant = sphere(0.15) | scale(1,1,1.5) | move(1.42,1.28,0.92) | mat("M_Room_Plant", color=(0.30,0.52,0.40), roughness=0.85) | smooth(40)
+SET_Leaf1 = sphere(0.11) | scale(1,1,1.4) | move(1.29,1.20,0.82) | mat("M_Room_Plant", color=(0.26,0.46,0.36), roughness=0.85) | smooth(40)
+SET_Leaf2 = sphere(0.11) | scale(1,1,1.4) | move(1.54,1.36,0.84) | mat("M_Room_Plant", color=(0.33,0.55,0.42), roughness=0.85) | smooth(40)
+
+ROOM_DoorSign
