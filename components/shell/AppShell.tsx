@@ -22,9 +22,13 @@ export default function AppShell() {
   const tabParam = searchParams.get("tab");
   const roomParam = searchParams.get("room") ?? "coding";
   const taskParam = searchParams.get("task");
+  const noteParam = searchParams.get("note");
 
   const [view, setView] = useState<ViewName>(
     tabParam && VALID_VIEWS.includes(tabParam as ViewName) ? (tabParam as ViewName) : "office",
+  );
+  const [noteRequest, setNoteRequest] = useState<{ path: string; nonce: number } | null>(() =>
+    tabParam === "brain" && noteParam ? { path: noteParam, nonce: 1 } : null,
   );
   const [rooms, setRooms] = useState<RoomInfo[]>([]);
   const [workingTask, setWorkingTask] = useState<WorkingTask | null>(null);
@@ -35,10 +39,20 @@ export default function AppShell() {
 
   const go = useCallback((next: ViewName, opts?: { room?: string; task?: string | null }) => {
     setView(next);
+    setNoteRequest(null);
     const params = new URLSearchParams();
     params.set("tab", next);
     if (opts?.room) params.set("room", opts.room);
     if (opts?.task) params.set("task", opts.task);
+    router.replace(`/?${params.toString()}`, { scroll: false });
+  }, [router]);
+
+  const openNote = useCallback((path: string) => {
+    setView("brain");
+    setNoteRequest((prev) => ({ path, nonce: (prev?.nonce ?? 0) + 1 }));
+    const params = new URLSearchParams();
+    params.set("tab", "brain");
+    params.set("note", path);
     router.replace(`/?${params.toString()}`, { scroll: false });
   }, [router]);
 
@@ -48,6 +62,16 @@ export default function AppShell() {
       setView(tabParam as ViewName);
     }
   }, [tabParam]);
+
+  useEffect(() => {
+    if (tabParam === "brain" && noteParam) {
+      setNoteRequest((prev) =>
+        prev && prev.path === noteParam ? prev : { path: noteParam, nonce: (prev?.nonce ?? 0) + 1 },
+      );
+    } else if (tabParam && tabParam !== "brain") {
+      setNoteRequest(null);
+    }
+  }, [tabParam, noteParam]);
 
   const loadRooms = useCallback(async () => {
     try {
@@ -137,7 +161,7 @@ export default function AppShell() {
       <main className="stage">
         {view === "office" && <OfficeView onOpenRoom={(slug) => go("rooms", { room: slug })} />}
         {view === "rooms" && <RoomsView roomSlug={roomParam} taskId={taskParam} />}
-        {view === "brain" && <BrainView />}
+        {view === "brain" && <BrainView noteRequest={noteRequest} rooms={rooms} />}
         {view === "agents" && <AgentsView />}
         {view === "approvals" && <ApprovalsView />}
         {view === "customize" && <CustomizeView />}
@@ -162,6 +186,7 @@ export default function AppShell() {
           onClose={() => setPaletteOpen(false)}
           onOpenTask={(roomSlug, taskId) => go("rooms", { room: roomSlug, task: taskId })}
           onOpenRoom={(roomSlug) => go("rooms", { room: roomSlug })}
+          onOpenNote={openNote}
         />
       </main>
     </div>

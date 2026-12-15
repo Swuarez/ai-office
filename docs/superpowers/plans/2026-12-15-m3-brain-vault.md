@@ -59,7 +59,7 @@
 
 **Tests:** format round-trip/CRLF/no-frontmatter/block tags; wikilink alias+heading, fenced code ignored; tags inline+fm; title derivation; sanitation (`a/b:c*?`, `.hidden`, `CON`, long, empty); path safety; sync indexing/exclusions/incremental/external edit/delete/reindex; plain Obsidian note defaults; malformed frontmatter; FTS punctuation safety; confidence/recency ranking; scope/room/agent/ambient filters; backlinks + unresolved outgoing; graph counts/edges; excerpt.
 
-- [ ] Step 1: RED tests. Step 2: run RED. Step 3: implement format + migrations + store. Step 4: GREEN (`npx vitest run tests/brain-format.test.ts tests/brain-vault.test.ts`). Step 5: commit `feat: brain vault format, index, and FTS search`.
+- [x] Step 1: RED tests. Step 2: run RED. Step 3: implement format + migrations + store. Step 4: GREEN (`npx vitest run tests/brain-format.test.ts tests/brain-vault.test.ts`). Step 5: commit `feat: brain vault format, index, and FTS search`.
 
 ### Task 2: Brain tools + note writing/editing + ambient context
 
@@ -73,7 +73,7 @@
 
 **Tests:** create global/room/agent notes (folders, frontmatter, title uniqueness ` 2`, reserved/illegal title sanitation, auto-links appended `Related: [[...]]`, explicit links validated, invalid type/scope errors, confidence clamp); update body preserves raw frontmatter, rejects traversal/unknown path; `brain_read` result/scope/full-by-id/limit/errors; `brain_write` success/errors/event; orchestrator ambient context injected via fake adapter captures system prompt, excludes other room note, and skips block when vault empty; external file not in index is synced when brain tool runs? (tools sync read/write).
 
-- [ ] Step 1: RED tests. Step 2: run RED. Step 3: implement notes/watcher-less tools/orchestrator/events. Step 4: GREEN. Step 5: commit `feat: brain tools, note filing, ambient brain context`.
+- [x] Step 1: RED tests. Step 2: run RED. Step 3: implement notes/watcher-less tools/orchestrator/events. Step 4: GREEN. Step 5: commit `feat: brain tools, note filing, ambient brain context`.
 
 ### Task 3: Brain API routes + watcher service + startup wiring
 
@@ -86,7 +86,7 @@
 
 **Tests:** API against temp `AI_OFFICE_DB` + `AI_OFFICE_VAULT` (VITEST disables watcher): graph empty then populated after reindex; notes q/filters; PATCH edit reindexes & searchable & preserves frontmatter; traversal path 400; unknown 404; reindex endpoint counts + `brain.reindexed` event; settings vaultPath change picked up by `ensureBrainService` (write settings via `setSettings`, call ensureBrainService, new dir indexed) — without watcher.
 
-- [ ] Step 1: RED tests. Step 2: run RED. Step 3: implement watcher + routes + instrumentation. Step 4: GREEN. Step 5: commit `feat: brain API routes, vault watcher, startup service`.
+- [x] Step 1: RED tests. Step 2: run RED. Step 3: implement watcher + routes + instrumentation. Step 4: GREEN. Step 5: commit `feat: brain API routes, vault watcher, startup service`.
 
 ### Task 4: Brain UI — Atlas nodes, Graph, Notes browser, note panel, palette search
 
@@ -102,7 +102,7 @@
 
 **Verification:** `npm run build` + `npm run tsc` typecheck (build covers). Browser manual pass (demo vault via `AI_OFFICE_VAULT`, dev server): Atlas nodes/peek/open, Graph nodes/edges, Notes search/filter/edit/reindex persistence, palette note search navigation, region dim; all six tabs render, no console errors. No unit tests for R3F/SVG view.
 
-- [ ] Step 1: implement shared types + CSS + MarkdownView. Step 2: BrainScene Atlas rewrite + BrainGraph. Step 3: BrainView + AppShell + SearchPalette + Customize tool list. Step 4: build green; browser pass + fix findings. Step 5: commit `feat: Brain vault UI - atlas nodes, graph, notes, editing, palette search`.
+- [x] Step 1: implement shared types + CSS + MarkdownView. Step 2: BrainScene Atlas rewrite + BrainGraph. Step 3: BrainView + AppShell + SearchPalette + Customize tool list. Step 4: build green; browser pass + fix findings (incl. shared global event bus/watcher across Next bundles; `tests/events.test.ts`). Step 5: commit `feat: Brain vault UI - atlas nodes, graph, notes, editing, palette search`.
 
 ### Task 5: Verification gate
 

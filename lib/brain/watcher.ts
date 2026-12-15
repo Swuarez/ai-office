@@ -1,17 +1,29 @@
 import { mkdirSync, watch, type FSWatcher } from "node:fs";
-import type { Db } from "../db";
+import { dbPath, type Db } from "../db";
 import { emitOfficeEvent } from "../events";
 import { getSettings } from "../settings";
 import { syncVault } from "./store";
 
 type BrainServiceState = {
   vaultPath: string;
+  dbPath: string;
   db: Db;
   watcher: FSWatcher | null;
   timer: NodeJS.Timeout | null;
 };
 
-let state: BrainServiceState | null = null;
+type WatcherGlobal = typeof globalThis & {
+  __aiOfficeBrainService?: BrainServiceState | null;
+};
+
+// Shared across Next route/instrumentation bundles so the vault has one watcher.
+function getState(): BrainServiceState | null {
+  return (globalThis as WatcherGlobal).__aiOfficeBrainService ?? null;
+}
+
+function setState(next: BrainServiceState | null): void {
+  (globalThis as WatcherGlobal).__aiOfficeBrainService = next;
+}
 
 function watcherDisabled(): boolean {
   return process.env.AI_OFFICE_NO_WATCH === "1" || Boolean(process.env.VITEST) || process.env.NODE_ENV === "test";
@@ -36,11 +48,11 @@ function startWatcher(s: BrainServiceState): void {
   if (watcherDisabled()) return;
   try {
     const watcher = watch(s.vaultPath, { recursive: true }, () => {
-      if (state !== s) return;
+      if (getState() !== s) return;
       if (s.timer) clearTimeout(s.timer);
       s.timer = setTimeout(() => {
         s.timer = null;
-        if (state !== s) return;
+        if (getState() !== s) return;
         try {
           const result = syncVault(s.db, s.vaultPath);
           if (result.changed > 0) emitOfficeEvent({ type: "brain.vault.changed" });
@@ -74,12 +86,14 @@ function startWatcher(s: BrainServiceState): void {
  */
 export function ensureBrainService(db: Db): { vaultPath: string } {
   const vaultPath = getSettings(db).vaultPath;
-  if (state && state.vaultPath === vaultPath && state.db === db) {
+  const dbFile = dbPath();
+  const current = getState();
+  if (current && current.vaultPath === vaultPath && current.dbPath === dbFile) {
     return { vaultPath };
   }
-  if (state) closeState(state);
-  const next: BrainServiceState = { vaultPath, db, watcher: null, timer: null };
-  state = next;
+  if (current) closeState(current);
+  const next: BrainServiceState = { vaultPath, dbPath: dbFile, db, watcher: null, timer: null };
+  setState(next);
   mkdirSync(vaultPath, { recursive: true });
   syncVault(db, vaultPath);
   startWatcher(next);
@@ -88,7 +102,8 @@ export function ensureBrainService(db: Db): { vaultPath: string } {
 
 /** Stop the watcher and clear service state (used by tests and shutdown). */
 export function stopBrainService(): void {
-  if (!state) return;
-  closeState(state);
-  state = null;
+  const current = getState();
+  if (!current) return;
+  closeState(current);
+  setState(null);
 }

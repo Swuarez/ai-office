@@ -38,7 +38,7 @@ type McpServer = {
 };
 type McpAssignment = { serverId: string; serverName: string; toolName: string };
 
-const BUILTIN_TOOLS = ["file_list", "file_read", "web_fetch", "task_note"];
+const BUILTIN_TOOLS = ["file_list", "file_read", "web_fetch", "task_note", "brain_read", "brain_write"];
 const PALETTE = ["#8CE0BD", "#8CC4F2", "#F7B894", "#C4B5FD"];
 
 export default function CustomizeView() {

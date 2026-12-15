@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ROOM_COLORS, type RoomInfo, type TaskInfo } from "./types";
+import { regionColor, type BrainSummary } from "../views/brain-ui";
 
 type Row = {
   key: string;
@@ -19,15 +20,18 @@ export default function SearchPalette({
   onClose,
   onOpenTask,
   onOpenRoom,
+  onOpenNote,
 }: {
   open: boolean;
   rooms: RoomInfo[];
   onClose: () => void;
   onOpenTask: (roomSlug: string, taskId: string) => void;
   onOpenRoom: (roomSlug: string) => void;
+  onOpenNote: (path: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [tasksByRoom, setTasksByRoom] = useState<Record<string, TaskInfo[]>>({});
+  const [noteResults, setNoteResults] = useState<BrainSummary[]>([]);
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -43,6 +47,7 @@ export default function SearchPalette({
     if (!wasOpen.current) {
       wasOpen.current = true;
       setQuery("");
+      setNoteResults([]);
       setSelected(0);
     }
     setTimeout(() => inputRef.current?.focus(), 30);
@@ -59,6 +64,31 @@ export default function SearchPalette({
     })();
     return () => { alive = false; };
   }, [open]);
+
+  // Brain note search: debounced vault FTS query while the palette is open.
+  useEffect(() => {
+    if (!open) return;
+    const q = query.trim();
+    if (!q) {
+      setNoteResults([]);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/brain/notes?q=${encodeURIComponent(q)}&limit=5`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive) setNoteResults((data.notes ?? []) as BrainSummary[]);
+      } catch {
+        // search backend unavailable: keep other palette results usable
+      }
+    }, 150);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [open, query]);
 
   if (!open) return null;
 
@@ -79,6 +109,16 @@ export default function SearchPalette({
         });
       }
     }
+  }
+  for (const note of noteResults) {
+    rows.push({
+      key: `note-${note.path}`,
+      group: "Brain notes",
+      label: note.title,
+      meta: `${note.type} · ${note.room ?? note.agent ?? "Global"}`,
+      color: regionColor(note.type),
+      run: () => onOpenNote(note.path),
+    });
   }
   for (const room of rooms) {
     for (const a of room.agents) {
@@ -122,7 +162,7 @@ export default function SearchPalette({
           <svg className="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
           <input
             ref={inputRef}
-            placeholder="Search tasks, agents, rooms…"
+            placeholder="Search tasks, notes, agents, rooms…"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setSelected(0); }}
             onKeyDown={onKeyDown}
