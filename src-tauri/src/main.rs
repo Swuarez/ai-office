@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{Manager, Runtime, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_updater::UpdaterExt;
 
 struct SidecarState(Mutex<Option<(Child, u16)>>);
 
@@ -104,9 +105,48 @@ fn kill_sidecar<R: Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
+fn check_for_updates_inner(app: &tauri::AppHandle) -> Result<String, String> {
+    let update = tauri::async_runtime::block_on(async {
+        app.updater()
+            .map_err(|e| e.to_string())?
+            .check()
+            .await
+            .map_err(|e| e.to_string())
+    })?;
+    let Some(update) = update else {
+        return Ok("You're up to date.".to_string());
+    };
+    let version = update.version.clone();
+    let confirmed = app
+        .dialog()
+        .message(format!("Version {version} is available. Install and restart now?"))
+        .title("AI Office update")
+        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel)
+        .blocking_show();
+    if !confirmed {
+        return Ok(format!(
+            "Update {version} available — install it later from Customize → About."
+        ));
+    }
+    tauri::async_runtime::block_on(async {
+        update.download_and_install(|_, _| {}, || {}).await
+    })
+    .map_err(|e| e.to_string())?;
+    app.restart();
+}
+
+#[tauri::command]
+async fn check_for_updates(app: tauri::AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || check_for_updates_inner(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![check_for_updates])
         .manage(SidecarState(Mutex::new(None)))
         .setup(|app| {
             let handle = app.handle().clone();
@@ -135,6 +175,10 @@ fn main() {
                                 format!("http://127.0.0.1:{port}/").parse().expect("url");
                             let _ = window.navigate(url);
                         }
+                        let h2 = handle.clone();
+                        std::thread::spawn(move || {
+                            let _ = check_for_updates_inner(&h2);
+                        });
                         break;
                     }
                     if Instant::now() > deadline {

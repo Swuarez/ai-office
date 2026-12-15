@@ -13,6 +13,7 @@
     "@modelcontextprotocol/client": "^2.5.0",
     "@mozilla/readability": "^0.6.0",
     "@react-three/fiber": "^9.8.2",
+    "@tauri-apps/api": "^2.13.0",
     "linkedom": "^0.18.15",
     "next": "^16.5.1",
     "react": "^19.3.1",

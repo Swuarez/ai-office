@@ -69,6 +69,18 @@ export default function CustomizeView() {
   const [newAgent, setNewAgent] = useState({ roomSlug: "coding", name: "", role: "", color: PALETTE[1], systemPrompt: "" });
   const [newMcp, setNewMcp] = useState({ name: "", transport: "stdio", command: "", args: "", url: "", envText: "" });
   const [connectState, setConnectState] = useState<Record<string, string>>({});
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+
+  async function checkForUpdates() {
+    setUpdateMsg("Checking…");
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const result = await invoke<string>("check_for_updates");
+      setUpdateMsg(result);
+    } catch {
+      setUpdateMsg("Update check is only available in the desktop app (npm run dev can't self-update).");
+    }
+  }
 
   async function loadM2() {
     const [roomsRes, skillsRes, mcpRes] = await Promise.all([
@@ -746,11 +758,12 @@ export default function CustomizeView() {
       <section>
         <h2 className="text-lg font-medium mb-3">About</h2>
         <div className="rounded border border-neutral-800 p-4 text-sm">
-          <p>AI Office — web build (desktop shell with auto-update lands in the Tauri port).</p>
-          <button type="button" disabled title="Auto-update arrives with the desktop shell"
-            className="mt-3 rounded bg-neutral-800 px-4 py-2 text-sm opacity-50">
+          <p>AI Office — auto-update via GitHub Releases (desktop shell).</p>
+          <button type="button" onClick={() => void checkForUpdates()}
+            className="mt-3 rounded bg-neutral-800 px-4 py-2 text-sm hover:bg-neutral-700">
             Check for updates
           </button>
+          {updateMsg && <p className="mt-2 text-xs text-neutral-400">{updateMsg}</p>}
         </div>
       </section>
       </div>

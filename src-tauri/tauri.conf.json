@@ -49,5 +49,17 @@
       }
     }
   },
-  "plugins": {}
+  "plugins": {
+    "updater": {
+      "active": true,
+      "dialog": false,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEEyNkU3M0ExRUQ4QkYyODAKUldTQThvdnRvWE51b3M5TDlIN2dvTmk3MFJTL0lFeVhHZk9ET05RUURiWno1UXpwSnJCejFJamwK",
+      "endpoints": [
+        "https://github.com/Swuarez/ai-office/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
 }

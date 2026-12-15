@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build sidecar (Next standalone -> Node SEA)
+        run: npm run build:sidecar
+
+      - name: Build, sign, and publish Tauri release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        with:
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dry' }}
+          releaseName: "AI Office ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dry' }}"
+          releaseBody: "See the repository README for install notes. Unsigned installer: Windows SmartScreen may warn — choose 'More info -> Run anyway'."
+          releaseDraft: ${{ github.ref_type != 'tag' }}
+          prerelease: false
+          args: ""
