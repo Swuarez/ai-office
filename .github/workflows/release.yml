@@ -31,17 +31,7 @@ jobs:
 
       - name: Assert version lockstep (tag only)
         if: github.ref_type == 'tag'
-        shell: node
-        run: |
-          const fs = require('fs');
-          const tag = process.env.GITHUB_REF_NAME.replace(/^v/, '');
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
-          const conf = JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json', 'utf8')).version;
-          const cargo = fs.readFileSync('src-tauri/Cargo.toml', 'utf8').match(/^version\s*=\s*"([^"]+)"/m)?.[1];
-          for (const [name, v] of [['package.json', pkg], ['tauri.conf.json', conf], ['Cargo.toml', cargo]]) {
-            if (v !== tag) { console.error(`${name} version ${v} != tag ${tag}`); process.exit(1); }
-          }
-          console.log(`version lockstep ok: ${tag}`);
+        run: node scripts/check-version.mjs
 
       - name: Test
         run: npm test
