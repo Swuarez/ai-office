@@ -2,6 +2,7 @@ export type OfficeEvent = {
   type: string;
   roomId?: string;
   taskId?: string;
+  path?: string;
   at?: string;
 };
 

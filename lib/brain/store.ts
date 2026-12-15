@@ -153,8 +153,15 @@ export function ftsTokens(query: string): string[] {
   return out;
 }
 
+/** Generated Related-link tails are navigation, not searchable note prose. */
+function stripRelatedTail(body: string): string {
+  const lines = body.split("\n");
+  while (lines.length && /^Related:\s/.test(lines[lines.length - 1].trim())) lines.pop();
+  return lines.join("\n").trimEnd();
+}
+
 export function makeExcerpt(body: string, terms: string[], maxLen = 220): string {
-  const clean = body.replace(/\s+/g, " ").trim();
+  const clean = stripRelatedTail(body).replace(/\s+/g, " ").trim();
   if (clean.length <= maxLen) return clean;
   const lower = clean.toLowerCase();
   let idx = -1;
@@ -310,7 +317,7 @@ export function syncVault(db: Db, vaultPath: string): SyncResult {
 
       upsertNote.run(rel, title, type, scope, room, agent, confidence, sourceTask, "active", created, updatedAt, hash, JSON.stringify(tags), storedBody);
       deleteFts.run(rel);
-      insertFts.run(rel, title, storedBody, tags.join(" "));
+      insertFts.run(rel, title, stripRelatedTail(storedBody), tags.join(" "));
       activePaths.add(rel);
       notes++;
       changed++;

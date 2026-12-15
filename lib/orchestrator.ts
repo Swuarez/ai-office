@@ -1,4 +1,5 @@
 import { getAgent, listAgentsByRoom, type AgentRow } from "./agents";
+import { searchNotes } from "./brain/store";
 import { emitOfficeEvent } from "./events";
 import { anthropicAdapter } from "./providers/anthropic";
 import { openaiCompatibleAdapter } from "./providers/openai-compatible";
@@ -171,10 +172,30 @@ export async function runTask(db: Db, taskId: string, deps?: RunDeps): Promise<v
     emitTask(db, task, "task.updated");
 
     const equippedSkills = listSkillsForAgent(db, agent.id);
+    // Ambient Brain context: top global + current-room + own-agent notes matching
+    // this task. Read-only against the index so tests never create the vault dir.
+    const ambientQuery = [task.title, task.description ?? ""].filter(Boolean).join(" ").trim();
+    const ambientNotes = ambientQuery
+      ? searchNotes(db, ambientQuery, {
+          scope: "ambient",
+          room: room?.slug ?? null,
+          agent: agent.name,
+          limit: 5,
+        })
+      : [];
+    const brainBlock = ambientNotes.length
+      ? [
+          "## Brain context (relevant notes from the shared vault)",
+          ...ambientNotes.map(
+            (n) => `- ${n.title} [${n.type}, confidence ${n.confidence}] — ${n.excerpt} (path: ${n.path})`,
+          ),
+        ].join("\n")
+      : "";
     const systemPrompt = [
       agent.systemPrompt ?? `You are ${agent.name}, an AI agent.`,
       room?.goal ? `Room goal: ${room.goal}` : "",
       ...equippedSkills.map((s) => `## Skill: ${s.name}\n${s.prompt ?? ""}`),
+      brainBlock,
     ].filter(Boolean).join("\n\n");
 
     const messages: import("./providers/types").Msg[] = [
