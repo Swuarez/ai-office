@@ -9,4 +9,12 @@ export async function register() {
   } catch (err) {
     console.error("startup kick failed:", err);
   }
+  if (process.env.NEXT_PHASE === "phase-production-build") return;
+  try {
+    const { getDb } = await import("./lib/db");
+    const { ensureBrainService } = await import("./lib/brain/watcher");
+    ensureBrainService(getDb());
+  } catch (err) {
+    console.error("brain service startup failed:", err);
+  }
 }
