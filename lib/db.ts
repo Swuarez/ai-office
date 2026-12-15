@@ -126,7 +126,7 @@ export function openDb(path: string = dbPath()): Db {
   // node:sqlite has no .transaction() helper (better-sqlite3 did): shim with
   // explicit BEGIN/COMMIT. Our transactions never nest (single process).
   db.transaction = (fn) => (...args) => {
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE");
     try {
       const result = fn(...args);
       db.exec("COMMIT");

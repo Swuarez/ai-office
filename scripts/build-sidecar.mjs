@@ -83,6 +83,16 @@ console.log("== MCP runtime node copy ==");
 const nodeDest = join(root, "dist-sidecar", "resources", "node", "node.exe");
 mkdirSync(dirname(nodeDest), { recursive: true });
 cpSync(process.execPath, nodeDest);
+// Bundle npm so bare `npx` MCP commands work on clean machines (manager
+// rewrites them to this node.exe + the npm cli.js below).
+const npmSrc = join(dirname(process.execPath), "node_modules", "npm");
+const npmDest = join(root, "dist-sidecar", "resources", "node", "lib", "node_modules", "npm");
+if (existsSync(npmSrc)) {
+  cpSync(npmSrc, npmDest, { recursive: true });
+  console.log(`bundled npm tree -> ${npmDest}`);
+} else {
+  console.warn(`npm tree not found at ${npmSrc} — npx MCP servers need system Node`);
+}
 
 // Tauri externalBin expects src-tauri/binaries/<name>-<target-triple>[.exe]
 let triple = "x86_64-pc-windows-msvc";

@@ -4,7 +4,7 @@ import { anthropicAdapter } from "./providers/anthropic";
 import { openaiCompatibleAdapter } from "./providers/openai-compatible";
 import { getProvider, listProviders, resolveConfig } from "./providers/store";
 import type { ProviderAdapter, ProviderConfig, StreamEvent, ToolCall } from "./providers/types";
-import { getRoom } from "./rooms";
+import { getRoom, listRooms } from "./rooms";
 import { listSkillsForAgent } from "./skills";
 import { getSettings } from "./settings";
 import { appendEvent, claimNextTask, getTask, listEvents, requeueStaleTasks, setTaskStatus, type TaskRow } from "./tasks/store";
@@ -78,8 +78,7 @@ function claimAndRun(db: Db, agentId: string, deps?: RunDeps): void {
   }
 }
 
-export function kickRoom(db: Db, roomId: string, deps?: RunDeps): void {
-  // Reconcile crash/restart leftovers: working/assigned tasks with no live
+export function kickRoom(db: Db, roomId: string, deps?: RunDeps): void {  // Reconcile crash/restart leftovers: working/assigned tasks with no live
   // run in this process are requeued so the room never wedges.
   const stale = requeueStaleTasks(db, roomId, [...runningTasks]);
   for (const t of stale) {
@@ -89,6 +88,13 @@ export function kickRoom(db: Db, roomId: string, deps?: RunDeps): void {
   for (const agent of listAgentsByRoom(db, roomId)) {
     if (!agent.enabled) continue;
     claimAndRun(db, agent.id, deps);
+  }
+}
+
+/** Kick every room once — used at server startup to resume interrupted work. */
+export function kickAllRooms(db: Db, deps?: RunDeps): void {
+  for (const room of listRooms(db)) {
+    kickRoom(db, room.id, deps);
   }
 }
 

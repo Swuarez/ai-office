@@ -3,6 +3,7 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { openSearchPalette } from "../shell/types";
+import SceneBoundary from "./SceneBoundary";
 
 const BrainScene = dynamic(() => import("./BrainScene"), {
   ssr: false,
@@ -37,7 +38,9 @@ export default function BrainView() {
   return (
     <div style={{ position: "absolute", inset: 0 }}>
       <div className="brainwrap">
-        <BrainScene />
+        <SceneBoundary label="brain">
+          <BrainScene />
+        </SceneBoundary>
       </div>
       <div className="topbar">
         <div className="seg crumb">

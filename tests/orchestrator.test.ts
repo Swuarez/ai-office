@@ -269,6 +269,29 @@ describe("orchestrator runTask", () => {
     expect((results[8].content as any).content).toMatch(/too many/);
     db.close();
   });
+
+  it("kickAllRooms resumes stale working tasks across rooms (startup recovery)", async () => {
+    const { db, room, agent, newTask } = setup();
+    const research = getRoomBySlug(db, "research")!;
+    const researchAgent = listAgentsByRoom(db, research.id)[0];
+    const t1 = newTask("stale coding", agent.id);
+    claimNextTask(db, agent.id);
+    setTaskStatus(db, t1.id, "working");
+    const t2 = createTask(db, { roomId: research.id, title: "stale research", agentId: researchAgent.id });
+    claimNextTask(db, researchAgent.id);
+    setTaskStatus(db, t2.id, "working");
+
+    const fake = fakeAdapter([
+      [{ type: "text", delta: "recovered coding" }],
+      [{ type: "text", delta: "recovered research" }],
+    ]);
+    const { kickAllRooms } = await import("../lib/orchestrator");
+    kickAllRooms(db, { adapterFor: () => fake.adapter });
+    await waitFor(() => getTask(db, t1.id)?.status === "done" && getTask(db, t2.id)?.status === "done");
+    const results = [getTask(db, t1.id)?.result, getTask(db, t2.id)?.result].sort();
+    expect(results).toEqual(["recovered coding", "recovered research"]);
+    db.close();
+  });
 });
 
 function getSettingsWs(db: ReturnType<typeof setup>["db"]): string {

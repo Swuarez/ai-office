@@ -31,16 +31,26 @@ export default function SearchPalette({
   const [selected, setSelected] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const roomsRef = useRef(rooms);
+  roomsRef.current = rooms;
+  const wasOpen = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
-    setQuery("");
-    setSelected(0);
+    if (!open) {
+      wasOpen.current = false;
+      return;
+    }
+    if (!wasOpen.current) {
+      wasOpen.current = true;
+      setQuery("");
+      setSelected(0);
+    }
     setTimeout(() => inputRef.current?.focus(), 30);
     let alive = true;
     (async () => {
       const entries: Record<string, TaskInfo[]> = {};
       await Promise.all(
-        rooms.map(async (r) => {
+        roomsRef.current.map(async (r) => {
           const res = await fetch(`/api/tasks?room=${encodeURIComponent(r.slug)}`);
           if (res.ok) entries[r.slug] = (await res.json()).tasks;
         }),
@@ -48,7 +58,7 @@ export default function SearchPalette({
       if (alive) setTasksByRoom(entries);
     })();
     return () => { alive = false; };
-  }, [open, rooms]);
+  }, [open]);
 
   if (!open) return null;
 

@@ -38,6 +38,10 @@ To stop updates: unpublish the release (clients keep their current version;
 
 ## Local unsigned test build
 
+WebView2: `embedBootstrapper` mode (download at install, +~2 MB).
+The fully-offline installer (+127 MB) was rejected on size; covered
+machines without WebView2 **and** without internet are out of scope.
+
 ```powershell
 npm run build:sidecar   # produces dist-sidecar/ + src-tauri/binaries/
 npm run tauri -- build  # NSIS installer under src-tauri/target/release/bundle/nsis/

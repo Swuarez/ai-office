@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { ROOM_COLORS, openSearchPalette, type RoomInfo } from "../shell/types";
+import SceneBoundary from "./SceneBoundary";
 
 const OfficeScene = dynamic(() => import("./OfficeScene"), {
   ssr: false,
@@ -37,7 +38,9 @@ export default function OfficeView({ onOpenRoom }: { onOpenRoom: (slug: string) 
   return (
     <div style={{ position: "absolute", inset: 0 }}>
       <div className="officecanvas">
-        <OfficeScene />
+        <SceneBoundary label="office">
+          <OfficeScene />
+        </SceneBoundary>
       </div>
       <div className="topbar">
         <div className="seg">

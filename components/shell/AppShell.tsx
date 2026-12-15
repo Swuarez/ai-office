@@ -29,6 +29,7 @@ export default function AppShell() {
   const [rooms, setRooms] = useState<RoomInfo[]>([]);
   const [workingTask, setWorkingTask] = useState<WorkingTask | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
 
@@ -103,15 +104,24 @@ export default function AppShell() {
   }, []);
 
   const submitAsk = async (text: string) => {
-    const res = await fetch("/api/tasks", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ roomSlug: roomParam || "coding", title: text }),
-    });
-    if (!res.ok) return;
-    const task = await res.json();
-    go("rooms", { room: roomParam || "coding", task: task.id });
-    void loadRooms();
+    try {
+      const res = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ roomSlug: roomParam || "coding", title: text }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setAskError(data.error ?? `create failed (${res.status})`);
+        return;
+      }
+      const task = await res.json();
+      setAskError(null);
+      go("rooms", { room: roomParam || "coding", task: task.id });
+      void loadRooms();
+    } catch {
+      setAskError("could not reach the server — is the app running?");
+    }
   };
 
   return (
@@ -133,6 +143,18 @@ export default function AppShell() {
         {view === "customize" && <CustomizeView />}
 
         <AssistantStack working={workingTask} />
+        {askError && (
+          <div
+            role="alert"
+            style={{
+              position: "absolute", left: "50%", transform: "translateX(-50%)", bottom: 76,
+              zIndex: 8, background: "rgba(60,12,12,.9)", border: "1px solid rgba(255,122,114,.45)",
+              color: "#ffb4ae", borderRadius: 999, padding: "7px 16px", fontSize: 12.5,
+            }}
+          >
+            {askError}
+          </div>
+        )}
         {view !== "customize" && <AskBar onSubmit={submitAsk} />}
         <SearchPalette
           open={paletteOpen}

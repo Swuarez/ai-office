@@ -18,7 +18,7 @@ import {
   cacheServerTools,
   getMcpServer,
 } from "../lib/mcp/store";
-import { connectAndCache, callAssignedTool, getAgentMcpSpecs } from "../lib/mcp/manager";
+import { connectAndCache, callAssignedTool, getAgentMcpSpecs, resolveStdioCommand } from "../lib/mcp/manager";
 import type { ProviderAdapter, StreamEvent, Msg, ToolSpec } from "../lib/providers/types";
 import type { ToolResult } from "../lib/tools/types";
 
@@ -110,6 +110,25 @@ function fakeAdapter(script: StreamEvent[][]) {
   };
   return { adapter, calls };
 }
+
+describe("resolveStdioCommand", () => {
+  it("rewrites bare npx/npm to bundled node + cli.js when present", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "aoff-node-"));
+    const cliDir = join(dir, "lib", "node_modules", "npm", "bin");
+    mkdirSync(cliDir, { recursive: true });
+    writeFileSync(join(cliDir, "npx-cli.js"), "");
+    const r = resolveStdioCommand("npx", ["-y", "some-pkg"], dir);
+    expect(r.command).toBe(join(dir, "node.exe"));
+    expect(r.args[0]).toContain("npx-cli.js");
+    expect(r.args.slice(1)).toEqual(["-y", "some-pkg"]);
+    // non-npm commands pass through untouched
+    expect(resolveStdioCommand("python", ["s.py"], dir)).toEqual({ command: "python", args: ["s.py"] });
+    // no bundled layout -> unchanged
+    expect(resolveStdioCommand("npx", [], join(tmpdir(), "aoff-nonexistent-xyz"))).toEqual({ command: "npx", args: [] });
+  });
+});
 
 describe("orchestrator MCP routing", () => {  it("offers assigned MCP tools and routes calls to deps.mcpCall", async () => {
     const db = openDb(":memory:");

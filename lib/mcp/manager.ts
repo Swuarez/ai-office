@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { Db } from "../db";
@@ -35,13 +37,39 @@ async function raceTimeout<T>(p: Promise<T>, ms: number, label: string, signal?:
   });
 }
 
+/**
+ * On clean machines there is no system npx/npm. When the desktop shell
+ * provides a bundled Node (AI_OFFICE_NODE_DIR), rewrite bare `npx`/`npm`
+ * commands to `<nodeDir>/node.exe <nodeDir>/lib/node_modules/npm/bin/<cli>.js`
+ * so stdio spawns work without a system Node install.
+ */
+export function resolveStdioCommand(
+  command: string,
+  args: string[],
+  nodeDir?: string,
+): { command: string; args: string[] } {
+  const base = (command.split(/[\\/]/).pop() ?? "").toLowerCase().replace(/\.(cmd|exe|ps1)$/, "");
+  if ((base === "npx" || base === "npm") && nodeDir) {
+    const cli = join(nodeDir, "lib", "node_modules", "npm", "bin", base === "npx" ? "npx-cli.js" : "npm-cli.js");
+    if (existsSync(cli)) {
+      return { command: join(nodeDir, "node.exe"), args: [cli, ...args] };
+    }
+  }
+  return { command, args };
+}
+
 function buildTransport(server: McpServerRow): AnyTransport {
   if (server.transport === "stdio") {
     // Only the server's configured env; the SDK merges its safe-default
     // whitelist (PATH etc.) — never hand subprocesses our full env (API keys!).
+    const { command, args } = resolveStdioCommand(
+      server.command ?? "",
+      server.args,
+      process.env.AI_OFFICE_NODE_DIR?.trim() || undefined,
+    );
     return new StdioClientTransport({
-      command: server.command ?? "",
-      args: server.args,
+      command,
+      args,
       env: server.env,
     }) as AnyTransport;
   }
