@@ -114,6 +114,36 @@ const MIGRATIONS = [
      tool_name TEXT NOT NULL,
      PRIMARY KEY (agent_id, server_id, tool_name)
    )`,
+  `CREATE TABLE IF NOT EXISTS brain_notes (
+     path TEXT PRIMARY KEY,
+     title TEXT NOT NULL,
+     type TEXT NOT NULL,
+     scope TEXT NOT NULL,
+     room TEXT,
+     agent TEXT,
+     confidence REAL NOT NULL,
+     source_task TEXT,
+     status TEXT NOT NULL,
+     created TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     hash TEXT NOT NULL,
+     tags TEXT NOT NULL,
+     body TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS brain_links (
+     from_path TEXT NOT NULL,
+     to_title TEXT NOT NULL,
+     to_path TEXT,
+     PRIMARY KEY (from_path, to_title)
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_brain_links_to ON brain_links(to_path)`,
+  `CREATE VIRTUAL TABLE IF NOT EXISTS brain_fts USING fts5(
+     path UNINDEXED,
+     title,
+     body,
+     tags,
+     tokenize='porter unicode61'
+   )`,
 ];
 
 export function openDb(path: string = dbPath()): Db {
