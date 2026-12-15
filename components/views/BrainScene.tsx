@@ -1,5 +1,3 @@
-"use client";
-
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useLoader } from "@react-three/fiber";

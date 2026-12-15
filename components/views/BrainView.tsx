@@ -1,8 +1,13 @@
-"use client";
-
-import { useEffect, useMemo, useState } from "react";
-import dynamic from "next/dynamic";
-import { openSearchPalette, type RoomInfo } from "../shell/types";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { useOfficeEvents } from "../shell/events";
+import { formatDateTime, timeAgo } from "../shell/format";
+import {
+  openSearchPalette,
+  searchShortcutLabel,
+  type CuratorRun,
+  type CuratorStatus,
+  type RoomInfo,
+} from "../shell/types";
 import SceneBoundary from "./SceneBoundary";
 import BrainGraph from "./BrainGraph";
 import MarkdownView from "./MarkdownView";
@@ -23,14 +28,7 @@ import {
   type RegionKey,
 } from "./brain-ui";
 
-const BrainScene = dynamic(() => import("./BrainScene"), {
-  ssr: false,
-  loading: () => (
-    <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <p style={{ color: "var(--muted)", fontSize: 13 }}>Loading brain…</p>
-    </div>
-  ),
-});
+const BrainScene = lazy(() => import("./BrainScene"));
 
 type Mode = "atlas" | "graph" | "notes";
 type NoteRequest = { path: string; nonce: number };
@@ -44,10 +42,7 @@ const MODE_LABELS: { key: Mode; label: string }[] = [
 function EmptyVaultText({ vaultPath }: { vaultPath?: string }) {
   return (
     <>
-      <p className="faint" style={{ fontSize: 11, letterSpacing: ".04em" }}>
-        BRAIN VAULT · NO NOTES YET
-      </p>
-      <h3 style={{ fontSize: 15, margin: "6px 0" }}>No notes yet</h3>
+      <h3 style={{ fontSize: 15, margin: "0 0 6px" }}>No notes yet</h3>
       <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.55 }}>
         Agents file durable learnings here with <code className="mdcode">brain_write</code>. You can also create or edit
         Markdown files in Obsidian — this view updates automatically.
@@ -94,6 +89,11 @@ export default function BrainView({
   const [reindexing, setReindexing] = useState(false);
   const [reindexError, setReindexError] = useState<string | null>(null);
 
+  const [curatorOpen, setCuratorOpen] = useState(false);
+  const [curator, setCurator] = useState<CuratorStatus | null>(null);
+  const [curatorError, setCuratorError] = useState<string | null>(null);
+  const [curatorBusy, setCuratorBusy] = useState<string | null>(null);
+
   // Load graph on mount and whenever an office brain event refreshes data.
   useEffect(() => {
     let alive = true;
@@ -115,25 +115,66 @@ export default function BrainView({
     };
   }, [refreshNonce]);
 
-  // Live updates: any brain.* office event refreshes the vault views.
-  useEffect(() => {
-    const es = new EventSource("/api/events");
-    const onOffice = (ev: Event) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data) as { type?: string };
-        if (typeof data.type === "string" && data.type.startsWith("brain.")) {
-          setRefreshNonce((n) => n + 1);
-        }
-      } catch {
-        // ignore malformed/non-JSON SSE payloads
-      }
-    };
-    es.addEventListener("office", onOffice);
-    return () => {
-      es.removeEventListener("office", onOffice);
-      es.close();
-    };
+  // Live updates: any brain.* / note.* office event refreshes the vault views.
+  useOfficeEvents((event) => {
+    if (event.type.startsWith("brain.") || event.type.startsWith("note.")) {
+      setRefreshNonce((n) => n + 1);
+    }
+  });
+
+  const loadCurator = useCallback(async () => {
+    try {
+      const res = await fetch("/api/brain/curator");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `Could not load curator (${res.status})`);
+      setCurator(data as CuratorStatus);
+      setCuratorError(null);
+    } catch (err) {
+      setCuratorError(err instanceof Error ? err.message : String(err));
+    }
   }, []);
+
+  useEffect(() => {
+    void loadCurator();
+  }, [loadCurator, refreshNonce]);
+
+  const runCurator = async () => {
+    if (curatorBusy) return;
+    setCuratorBusy("run");
+    setCuratorError(null);
+    try {
+      const res = await fetch("/api/brain/curator/run", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `Curator failed (${res.status})`);
+      await loadCurator();
+      setRefreshNonce((n) => n + 1);
+    } catch (err) {
+      setCuratorError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCuratorBusy(null);
+    }
+  };
+
+  const undoCuratorRun = async (run: CuratorRun) => {
+    if (curatorBusy) return;
+    const ok = window.confirm(
+      `Undo curator run from ${formatDateTime(run.createdAt)}? Changed notes are restored and Maps created by this run are removed.`,
+    );
+    if (!ok) return;
+    setCuratorBusy(`undo:${run.id}`);
+    setCuratorError(null);
+    try {
+      const res = await fetch(`/api/brain/curator/runs/${run.id}/undo`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `Undo failed (${res.status})`);
+      await loadCurator();
+      setRefreshNonce((n) => n + 1);
+    } catch (err) {
+      setCuratorError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCuratorBusy(null);
+    }
+  };
 
   // Deep link / palette note request opens the note panel.
   useEffect(() => {
@@ -375,18 +416,22 @@ export default function BrainView({
   const peekPath = peekNote?.path ?? selectedNode?.path ?? selectedPath;
 
   return (
-    <div style={{ position: "absolute", inset: 0 }}>
+    <div className={`brainview${curatorOpen ? " curator-open" : ""}`}>
       {mode === "atlas" && (
         <div className="brainwrap">
           <SceneBoundary label="brain">
-            <BrainScene
-              nodes={displayNodes}
-              edges={displayEdges}
-              dimmed={dimmed}
-              selectedPath={selectedPath}
-              onSelect={chooseNote}
-              onOpenNote={openNotePanel}
-            />
+            <Suspense
+              fallback={<div className="brainloading faint">Loading brain scene…</div>}
+            >
+              <BrainScene
+                nodes={displayNodes}
+                edges={displayEdges}
+                dimmed={dimmed}
+                selectedPath={selectedPath}
+                onSelect={chooseNote}
+                onOpenNote={openNotePanel}
+              />
+            </Suspense>
           </SceneBoundary>
         </div>
       )}
@@ -524,14 +569,174 @@ export default function BrainView({
         </div>
       </div>
       <div className="topright">
+        <button
+          type="button"
+          className={`btn-ghost sm curatorbtn${curatorOpen ? " on" : ""}`}
+          onClick={() => {
+            setCuratorOpen((o) => !o);
+            if (!curatorOpen) void loadCurator();
+          }}
+          aria-expanded={curatorOpen}
+          aria-controls="brain-curator-panel"
+        >
+          <svg className="ic" style={{ width: 14, height: 14 }} viewBox="0 0 24 24">
+            <path d="M4 6h16M4 12h10M4 18h7" />
+            <circle cx="18" cy="12" r="2" />
+          </svg>
+          Curator
+          {curator && curator.pendingNotes > 0 && (
+            <span className="cntpill num">{curator.pendingNotes}</span>
+          )}
+        </button>
         <button className="iconbtn" onClick={openSearchPalette} title="Search (Ctrl+K)" aria-label="Search">
           <svg className="ic" viewBox="0 0 24 24">
             <circle cx="11" cy="11" r="7" />
             <path d="m21 21-4.3-4.3" />
           </svg>
         </button>
-        <span className="kbd">⌘K</span>
+        <span className="kbd">{searchShortcutLabel()}</span>
       </div>
+
+      {curatorOpen && (
+        <aside id="brain-curator-panel" className="curatorpanel card" aria-label="Brain curator">
+          <div className="curatorhead">
+            <div>
+              <h2 className="nptitle">Organize the vault</h2>
+            </div>
+            <button
+              type="button"
+              className="iconbtn"
+              onClick={() => setCuratorOpen(false)}
+              title="Close curator"
+              aria-label="Close curator"
+            >
+              <svg className="ic" viewBox="0 0 24 24">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <div className="curatorbody">
+            {curatorError && (
+              <p className="nperr" role="alert">
+                {curatorError}
+              </p>
+            )}
+            {!curator ? (
+              <p className="muted" style={{ fontSize: 12.5 }}>Loading curator status…</p>
+            ) : (
+              <>
+                <div className="curatorstatus">
+                  <span className={`chip ${curator.enabled ? "done" : "cancelled"}`}>
+                    {curator.enabled ? "Auto-curate on" : "Auto-curate off"}
+                  </span>
+                  {curator.running && <span className="chip working">running…</span>}
+                  <span className="muted">Threshold {curator.threshold}</span>
+                </div>
+                <div className="pendingmeter">
+                  <div className="pendingrow">
+                    <span>Pending notes</span>
+                    <span className="num">
+                      {curator.pendingNotes} / {curator.threshold}
+                    </span>
+                  </div>
+                  <div
+                    className="meter"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={Math.max(1, curator.threshold)}
+                    aria-valuenow={curator.pendingNotes}
+                    aria-label="Notes pending curation"
+                  >
+                    <span
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          curator.threshold > 0 ? (curator.pendingNotes / curator.threshold) * 100 : 0,
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="faint">
+                    Normalizes metadata, wires related links, archives duplicates, and refreshes Maps. Every run can be
+                    undone.
+                  </p>
+                </div>
+                {(curator.providerId || curator.model) && (
+                  <p className="faint" style={{ fontSize: 11.5 }}>
+                    Model assist: {curator.model ?? "provider default"}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="btn-white"
+                  onClick={() => void runCurator()}
+                  disabled={curatorBusy !== null || curator.running}
+                >
+                  {curatorBusy === "run" ? "Organizing…" : "Organize now"}
+                </button>
+
+                <div className="curatorruns">
+                  <h5>Recent runs</h5>
+                  {curator.runs.length === 0 && (
+                    <p className="faint" style={{ fontSize: 12 }}>No curator runs yet.</p>
+                  )}
+                  {curator.runs.map((run) => (
+                    <div className="curatorrun" key={run.id}>
+                      <div className="runhead">
+                        <span
+                          className={`chip ${
+                            run.status === "completed"
+                              ? "done"
+                              : run.status === "failed"
+                                ? "failed"
+                                : "working"
+                          }`}
+                        >
+                          {run.undoneAt ? "undone" : run.status}
+                        </span>
+                        <span className="faint">
+                          {run.trigger} · {timeAgo(run.createdAt)}
+                        </span>
+                        {run.status === "completed" && !run.undoneAt && (
+                          <button
+                            type="button"
+                            className="btn-ghost danger sm"
+                            style={{ marginLeft: "auto" }}
+                            disabled={curatorBusy !== null}
+                            onClick={() => void undoCuratorRun(run)}
+                          >
+                            {curatorBusy === `undo:${run.id}` ? "Undoing…" : "Undo"}
+                          </button>
+                        )}
+                      </div>
+                      {run.summary && <p className="muted runsummary">{run.summary}</p>}
+                      {run.changes.length > 0 && (
+                        <details className="rundetails" open={run.id === curator.lastRun?.id}>
+                          <summary>
+                            {run.changes.length} change{run.changes.length === 1 ? "" : "s"}
+                          </summary>
+                          <ul className="changelist">
+                            {run.changes.map((change, idx) => (
+                              <li key={`${change.action}-${change.path}-${idx}`}>
+                                <span className={`changeact ${change.action}`}>{change.action}</span>
+                                <span className="changepath">
+                                  {change.path}
+                                  {change.to ? ` → ${change.to}` : ""}
+                                </span>
+                                {change.note && <span className="faint changenote">{change.note}</span>}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </aside>
+      )}
 
       {mode !== "notes" && (
         <aside className="regionpanel card" aria-label="Brain regions">
@@ -564,11 +769,11 @@ export default function BrainView({
 
       {mode !== "notes" && graph && !vaultIsEmpty && selectedPath && (
         <aside className="notepeek card" aria-label="Selected note preview">
+          <h3 style={{ fontSize: 15, margin: "0 0 4px" }}>{peekTitle}</h3>
           <p className="faint" style={{ fontSize: 11 }}>
-            NOTE · {peekType} · {peekScope} · confidence {formatConfidence(peekConfidence)}
+            {peekType} · {peekScope} · confidence {formatConfidence(peekConfidence)}
           </p>
-          <h3 style={{ fontSize: 15, margin: "6px 0" }}>{peekTitle}</h3>
-          <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.55 }}>
+          <p className="muted" style={{ fontSize: 12.5, lineHeight: 1.55, marginTop: 8 }}>
             {peekBody}
           </p>
           {peekTags.length > 0 && (
@@ -663,7 +868,6 @@ export default function BrainView({
             <>
               <div className="nphead">
                 <div>
-                  <p className="faint npmeta">NOTE</p>
                   <h2 className="nptitle">{peekTitle}</h2>
                 </div>
                 <button type="button" className="iconbtn" onClick={closePanel} title="Close note" aria-label="Close note">
@@ -688,12 +892,12 @@ export default function BrainView({
             <>
               <div className="nphead">
                 <div>
+                  <h2 className="nptitle">{activeDetail.note.title}</h2>
                   <p className="faint npmeta">
-                    NOTE · {activeDetail.note.type} ·{" "}
+                    {activeDetail.note.type} ·{" "}
                     {scopeDisplay(activeDetail.note.scope, activeDetail.note.room, activeDetail.note.agent, rooms)} ·
                     confidence {formatConfidence(activeDetail.note.confidence)}
                   </p>
-                  <h2 className="nptitle">{activeDetail.note.title}</h2>
                 </div>
                 <button type="button" className="iconbtn" onClick={closePanel} title="Close note" aria-label="Close note">
                   <svg className="ic" viewBox="0 0 24 24">

@@ -1,12 +1,10 @@
-"use client";
-
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
 import Sidebar from "./Sidebar";
 import SearchPalette from "./SearchPalette";
 import AssistantStack, { type WorkingTask } from "./AssistantStack";
 import AskBar from "./AskBar";
-import { OPEN_SEARCH_EVENT, type RoomInfo, type TaskInfo, type ViewName } from "./types";
+import { useConnectionStatus, useOfficeEvents } from "./events";
+import { OPEN_SEARCH_EVENT, type RoomInfo, type TaskInfo, type UsageInfo, type ViewName } from "./types";
 import OfficeView from "../views/OfficeView";
 import RoomsView from "../views/RoomsView";
 import BrainView from "../views/BrainView";
@@ -16,74 +14,133 @@ import CustomizeView from "../views/CustomizeView";
 
 const VALID_VIEWS: ViewName[] = ["office", "rooms", "brain", "agents", "approvals", "customize"];
 
-export default function AppShell() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const tabParam = searchParams.get("tab");
-  const roomParam = searchParams.get("room") ?? "coding";
-  const taskParam = searchParams.get("task");
-  const noteParam = searchParams.get("note");
+type UrlState = {
+  tab: ViewName;
+  room: string;
+  task: string | null;
+  note: string | null;
+};
 
-  const [view, setView] = useState<ViewName>(
-    tabParam && VALID_VIEWS.includes(tabParam as ViewName) ? (tabParam as ViewName) : "office",
-  );
+function parseUrl(): UrlState {
+  const params = new URLSearchParams(window.location.search);
+  const path = window.location.pathname.replace(/\/+$/, "");
+  let tabParam = params.get("tab");
+  let roomParam = params.get("room");
+  if (!tabParam && path.startsWith("/rooms/")) {
+    tabParam = "rooms";
+    roomParam = decodeURIComponent(path.slice("/rooms/".length));
+  } else if (!tabParam && path === "/settings") {
+    tabParam = "customize";
+  }
+  const tab = tabParam && VALID_VIEWS.includes(tabParam as ViewName) ? (tabParam as ViewName) : "office";
+  return {
+    tab,
+    room: roomParam || "coding",
+    task: params.get("task"),
+    note: tab === "brain" ? params.get("note") : null,
+  };
+}
+
+function toSearchUrl(state: UrlState): string {
+  const params = new URLSearchParams();
+  params.set("tab", state.tab);
+  params.set("room", state.room);
+  if (state.task) params.set("task", state.task);
+  if (state.tab === "brain" && state.note) params.set("note", state.note);
+  return `/?${params.toString()}`;
+}
+
+export default function AppShell() {
+  const [url, setUrl] = useState<UrlState>(() => parseUrl());
+  const { tab: view, room: roomParam, task: taskParam } = url;
   const [noteRequest, setNoteRequest] = useState<{ path: string; nonce: number } | null>(() =>
-    tabParam === "brain" && noteParam ? { path: noteParam, nonce: 1 } : null,
+    url.tab === "brain" && url.note ? { path: url.note, nonce: 1 } : null,
   );
   const [rooms, setRooms] = useState<RoomInfo[]>([]);
   const [workingTask, setWorkingTask] = useState<WorkingTask | null>(null);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
+  const [usage, setUsage] = useState<UsageInfo | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
-  const viewRef = useRef(view);
-  viewRef.current = view;
+  const [askBusy, setAskBusy] = useState(false);
+  const askInputRef = useRef<HTMLInputElement>(null);
+  const connection = useConnectionStatus();
+  const refreshTimer = useRef<number | null>(null);
 
-  const go = useCallback((next: ViewName, opts?: { room?: string; task?: string | null }) => {
-    setView(next);
-    setNoteRequest(null);
-    const params = new URLSearchParams();
-    params.set("tab", next);
-    if (opts?.room) params.set("room", opts.room);
-    if (opts?.task) params.set("task", opts.task);
-    router.replace(`/?${params.toString()}`, { scroll: false });
-  }, [router]);
-
-  const openNote = useCallback((path: string) => {
-    setView("brain");
-    setNoteRequest((prev) => ({ path, nonce: (prev?.nonce ?? 0) + 1 }));
-    const params = new URLSearchParams();
-    params.set("tab", "brain");
-    params.set("note", path);
-    router.replace(`/?${params.toString()}`, { scroll: false });
-  }, [router]);
-
-  // Sync from URL when it changes externally (deep links, redirects, palette).
-  useEffect(() => {
-    if (tabParam && VALID_VIEWS.includes(tabParam as ViewName)) {
-      setView(tabParam as ViewName);
+  const navigate = useCallback((next: UrlState) => {
+    setUrl(next);
+    try {
+      window.history.replaceState(null, "", toSearchUrl(next));
+    } catch {
+      // history is unavailable in some embedded contexts; state still updates
     }
-  }, [tabParam]);
+  }, []);
+
+  const go = useCallback(
+    (next: ViewName, opts?: { room?: string; task?: string | null }) => {
+      navigate({
+        tab: next,
+        room: opts?.room ?? roomParam,
+        task: opts?.task ?? null,
+        note: null,
+      });
+      if (next !== "brain") setNoteRequest(null);
+    },
+    [navigate, roomParam],
+  );
+
+  const openNote = useCallback(
+    (path: string) => {
+      navigate({ tab: "brain", room: roomParam, task: null, note: path });
+      setNoteRequest((prev) => ({ path, nonce: (prev?.nonce ?? 0) + 1 }));
+    },
+    [navigate, roomParam],
+  );
+
+  // Sync back/forward navigation and external history changes.
+  useEffect(() => {
+    const onPop = () => setUrl(parseUrl());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   useEffect(() => {
-    if (tabParam === "brain" && noteParam) {
+    if (url.tab === "brain" && url.note) {
       setNoteRequest((prev) =>
-        prev && prev.path === noteParam ? prev : { path: noteParam, nonce: (prev?.nonce ?? 0) + 1 },
+        prev && prev.path === url.note ? prev : { path: url.note!, nonce: (prev?.nonce ?? 0) + 1 },
       );
-    } else if (tabParam && tabParam !== "brain") {
+    } else if (url.tab !== "brain") {
       setNoteRequest(null);
     }
-  }, [tabParam, noteParam]);
+  }, [url.tab, url.note]);
 
-  const loadRooms = useCallback(async () => {
+  const loadShellData = useCallback(async () => {
     try {
-      const res = await fetch("/api/rooms");
-      if (!res.ok) return;
-      const data = await res.json();
-      const roomList: RoomInfo[] = data.rooms;
+      const [roomsRes, approvalsRes, usageRes] = await Promise.all([
+        fetch("/api/rooms"),
+        fetch("/api/approvals?status=pending"),
+        fetch("/api/usage"),
+      ]);
+      if (usageRes.ok) {
+        const nextUsage = (await usageRes.json()) as UsageInfo;
+        setUsage(nextUsage);
+      }
+      if (approvalsRes.ok) {
+        const data = await approvalsRes.json();
+        setPendingApprovals((data.approvals ?? []).length);
+      }
+      if (!roomsRes.ok) return;
+      const data = await roomsRes.json();
+      const roomList: RoomInfo[] = data.rooms ?? [];
       setRooms(roomList);
-      for (const room of roomList) {
-        const tres = await fetch(`/api/tasks?room=${encodeURIComponent(room.slug)}`);
-        if (!tres.ok) continue;
-        const tasks: TaskInfo[] = (await tres.json()).tasks;
+      const taskLists = await Promise.all(
+        roomList.map(async (room) => {
+          const tres = await fetch(`/api/tasks?room=${encodeURIComponent(room.slug)}`);
+          if (!tres.ok) return { room, tasks: [] as TaskInfo[] };
+          return { room, tasks: ((await tres.json()).tasks ?? []) as TaskInfo[] };
+        }),
+      );
+      for (const { room, tasks } of taskLists) {
         const working = tasks.find((t) => t.status === "working");
         if (working) {
           const agent = room.agents.find((a) => a.id === working.assignedAgentId);
@@ -102,12 +159,35 @@ export default function AppShell() {
     }
   }, []);
 
+  const scheduleRefresh = useCallback(() => {
+    if (refreshTimer.current !== null) return;
+    refreshTimer.current = window.setTimeout(() => {
+      refreshTimer.current = null;
+      void loadShellData();
+    }, 180);
+  }, [loadShellData]);
+
   useEffect(() => {
-    void loadRooms();
-    const es = new EventSource("/api/events");
-    es.addEventListener("office", () => { void loadRooms(); });
-    return () => es.close();
-  }, [loadRooms]);
+    void loadShellData();
+    return () => {
+      if (refreshTimer.current !== null) {
+        window.clearTimeout(refreshTimer.current);
+        refreshTimer.current = null;
+      }
+    };
+  }, [loadShellData]);
+
+  useOfficeEvents((event) => {
+    const t = event.type;
+    if (
+      t.startsWith("task.") ||
+      t.startsWith("approval.") ||
+      t.startsWith("question.") ||
+      t.startsWith("brain.curator")
+    ) {
+      scheduleRefresh();
+    }
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -119,15 +199,17 @@ export default function AppShell() {
       }
     };
     const onOpen = () => setPaletteOpen(true);
-    addEventListener("keydown", onKey);
-    addEventListener(OPEN_SEARCH_EVENT, onOpen);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
     return () => {
-      removeEventListener("keydown", onKey);
-      removeEventListener(OPEN_SEARCH_EVENT, onOpen);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
     };
   }, []);
 
   const submitAsk = async (text: string) => {
+    if (askBusy) return;
+    setAskBusy(true);
     try {
       const res = await fetch("/api/tasks", {
         method: "POST",
@@ -142,10 +224,22 @@ export default function AppShell() {
       const task = await res.json();
       setAskError(null);
       go("rooms", { room: roomParam || "coding", task: task.id });
-      void loadRooms();
+      void loadShellData();
     } catch {
       setAskError("could not reach the server — is the app running?");
+    } finally {
+      setAskBusy(false);
     }
+  };
+
+  const onNavigate = (next: ViewName) => {
+    go(next, next === "rooms" ? { room: roomParam, task: taskParam } : undefined);
+  };
+
+  const onNewTask = () => {
+    if (view === "customize") go("rooms", { room: roomParam });
+    // Wait for the AskBar to mount when leaving Customize, then focus it.
+    window.setTimeout(() => askInputRef.current?.focus(), 0);
   };
 
   return (
@@ -153,33 +247,44 @@ export default function AppShell() {
       <Sidebar
         view={view}
         rooms={rooms}
-        onNavigate={(v) => go(v, v === "rooms" ? { room: roomParam } : undefined)}
+        pendingApprovals={pendingApprovals}
+        connection={connection}
+        onNavigate={onNavigate}
         onRoom={(slug) => go("rooms", { room: slug })}
-        onNewTask={() => go("rooms", { room: roomParam })}
-        onCustomize={() => go("customize")}
+        onNewTask={onNewTask}
       />
       <main className="stage">
         {view === "office" && <OfficeView onOpenRoom={(slug) => go("rooms", { room: slug })} />}
-        {view === "rooms" && <RoomsView roomSlug={roomParam} taskId={taskParam} />}
+        {view === "rooms" && (
+          <RoomsView
+            taskId={taskParam}
+            onSelectTask={(roomSlug, id) =>
+              navigate({ tab: "rooms", room: roomSlug, task: id, note: null })
+            }
+            onClearTask={() =>
+              navigate({ tab: "rooms", room: roomParam, task: null, note: null })
+            }
+          />
+        )}
         {view === "brain" && <BrainView noteRequest={noteRequest} rooms={rooms} />}
         {view === "agents" && <AgentsView />}
-        {view === "approvals" && <ApprovalsView />}
+        {view === "approvals" && (
+          <ApprovalsView
+            onOpenTask={(roomSlug, taskId) => go("rooms", { room: roomSlug, task: taskId })}
+          />
+        )}
         {view === "customize" && <CustomizeView />}
 
-        <AssistantStack working={workingTask} />
+        <AssistantStack working={workingTask} usage={usage} connection={connection} />
         {askError && (
-          <div
-            role="alert"
-            style={{
-              position: "absolute", left: "50%", transform: "translateX(-50%)", bottom: 76,
-              zIndex: 8, background: "rgba(60,12,12,.9)", border: "1px solid rgba(255,122,114,.45)",
-              color: "#ffb4ae", borderRadius: 999, padding: "7px 16px", fontSize: 12.5,
-            }}
-          >
+          <div className="toast-error" role="alert">
             {askError}
+            <button type="button" className="toast-x" onClick={() => setAskError(null)} aria-label="Dismiss error">
+              <svg className="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></svg>
+            </button>
           </div>
         )}
-        {view !== "customize" && <AskBar onSubmit={submitAsk} />}
+        {view !== "customize" && <AskBar onSubmit={submitAsk} busy={askBusy} inputRef={askInputRef} />}
         <SearchPalette
           open={paletteOpen}
           rooms={rooms}

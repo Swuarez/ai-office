@@ -17,15 +17,17 @@ anyway"). Update packages themselves are always minisign-signed and verified.
 
 1. Bump versions in lockstep: `package.json`, `src-tauri/Cargo.toml`,
    `src-tauri/tauri.conf.json` (all three must match the tag).
-2. Run gates locally: `npm test`, `npm run build`.
+2. Run gates locally: `npm run verify` and `npm run smoke`.
 3. Dry run (optional): Actions → Release workflow → Run workflow
    (publishes a **draft** `v0.0.0-dry` release; verify artifacts sign correctly).
 4. Ensure repo `Swuarez/ai-office` is **public** (updater endpoint is
    unauthenticated: `…/releases/latest/download/latest.json`).
 5. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`
    — **only with the project owner's explicit go-ahead in that conversation.**
-6. Workflow builds the SEA sidecar, compiles Tauri, signs updater artifacts,
-   and publishes the GitHub Release with the NSIS installer + `latest.json`.
+6. Workflow builds the Vite frontend, compiles the Tauri host with the
+   in-process Rust engine (frontend embedded via `rust-embed`), signs updater
+   artifacts, and publishes the GitHub Release with the NSIS installer +
+   `latest.json`.
 7. Verify: install the release exe on a clean profile, launch, confirm data
    under `%APPDATA%\com.swuarez.aioffice\` and vault default under
    `Documents\AI Office\brain-vault`.
@@ -43,6 +45,6 @@ The fully-offline installer (+127 MB) was rejected on size; covered
 machines without WebView2 **and** without internet are out of scope.
 
 ```powershell
-npm run build:sidecar   # produces dist-sidecar/ + src-tauri/binaries/
+npm run build           # Vite build -> dist/ (embedded by rust-embed on compile)
 npm run tauri -- build  # NSIS installer under src-tauri/target/release/bundle/nsis/
 ```

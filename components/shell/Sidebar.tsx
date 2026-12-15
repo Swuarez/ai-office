@@ -1,5 +1,4 @@
-"use client";
-
+import type { ConnectionStatus } from "./events";
 import type { RoomInfo, ViewName } from "./types";
 import { ROOM_COLORS } from "./types";
 
@@ -30,20 +29,28 @@ const NAV: { view: ViewName; label: string; icon: React.ReactNode }[] = [
   },
 ];
 
+const CONN_LABEL: Record<ConnectionStatus, string> = {
+  open: "Live",
+  connecting: "Reconnecting…",
+  closed: "Offline",
+};
+
 export default function Sidebar({
   view,
   rooms,
+  pendingApprovals,
+  connection,
   onNavigate,
   onRoom,
   onNewTask,
-  onCustomize,
 }: {
   view: ViewName;
   rooms: RoomInfo[];
+  pendingApprovals: number;
+  connection: ConnectionStatus;
   onNavigate: (v: ViewName) => void;
   onRoom: (slug: string) => void;
   onNewTask: () => void;
-  onCustomize: () => void;
 }) {
   return (
     <aside className="sidebar">
@@ -51,37 +58,37 @@ export default function Sidebar({
         <div>
           <div className="name">ai office</div>
           <div className="ws">
-            Demo office
-            <svg className="ic" style={{ width: 11, height: 11 }} viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+            <span className={`livedot ${connection}`} aria-hidden="true" />
+            {CONN_LABEL[connection]}
           </div>
         </div>
-        <button className="iconbtn" title="Collapse (soon)" aria-label="Collapse sidebar">
-          <svg className="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
-        </button>
       </div>
 
-      <nav className="nav">
+      <nav className="nav" aria-label="Primary">
         {NAV.map((item) => (
           <button
             key={item.view}
+            type="button"
             className={view === item.view ? "active" : ""}
+            aria-current={view === item.view ? "page" : undefined}
             onClick={() => onNavigate(item.view)}
           >
             {item.icon}
             {item.label}
+            {item.view === "approvals" && pendingApprovals > 0 && (
+              <span className="navbadge num" aria-label={`${pendingApprovals} pending`}>
+                {pendingApprovals}
+              </span>
+            )}
           </button>
         ))}
       </nav>
 
       <div className="side-sec">
-        <h4>Pinned</h4>
-        <p className="hint">Pin a task to keep it here</p>
-      </div>
-
-      <div className="side-sec">
         <h4>Rooms</h4>
+        {rooms.length === 0 && <p className="hint">Loading rooms…</p>}
         {rooms.map((r) => (
-          <button key={r.slug} className="roomrow" onClick={() => onRoom(r.slug)}>
+          <button key={r.slug} type="button" className="roomrow" onClick={() => onRoom(r.slug)}>
             <span className="dot" style={{ background: ROOM_COLORS[r.slug] ?? "#888" }} />
             {r.name}
             <span className="cnt num">{r.openTaskCount}</span>
@@ -90,13 +97,9 @@ export default function Sidebar({
       </div>
 
       <div className="side-foot">
-        <button onClick={onNewTask}>
+        <button type="button" className="newtaskbtn" onClick={onNewTask}>
           <svg className="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
           New task
-        </button>
-        <button onClick={onCustomize}>
-          <svg className="ic" viewBox="0 0 24 24"><path d="M4 8h10M18 8h2M4 16h4M12 16h8" /><circle cx="16" cy="8" r="2.2" /><circle cx="10" cy="16" r="2.2" /></svg>
-          Customize
         </button>
       </div>
     </aside>

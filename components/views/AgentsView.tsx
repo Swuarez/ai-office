@@ -1,7 +1,6 @@
-"use client";
-
-import { useEffect, useMemo, useState } from "react";
-import { ROOM_COLORS, openSearchPalette, type RoomInfo, type TaskInfo } from "../shell/types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useOfficeEvents } from "../shell/events";
+import { ROOM_COLORS, openSearchPalette, searchShortcutLabel, type RoomInfo, type TaskInfo } from "../shell/types";
 
 type AgentFull = {
   id: string; name: string; role: string | null; color: string | null;
@@ -12,33 +11,56 @@ export default function AgentsView() {
   const [rooms, setRooms] = useState<RoomInfo[]>([]);
   const [tasksByRoom, setTasksByRoom] = useState<Record<string, TaskInfo[]>>({});
   const [agentDetails, setAgentDetails] = useState<Record<string, AgentFull>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const refreshTimer = useRef<number | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
+  const load = useCallback(async () => {
+    try {
       const res = await fetch("/api/rooms");
-      if (!res.ok || !alive) return;
+      if (!res.ok) throw new Error(`rooms request failed (${res.status})`);
       const roomList: RoomInfo[] = (await res.json()).rooms;
       setRooms(roomList);
       const entries: Record<string, TaskInfo[]> = {};
       await Promise.all(
         roomList.map(async (r) => {
           const tres = await fetch(`/api/tasks?room=${encodeURIComponent(r.slug)}`);
-          if (tres.ok && alive) entries[r.slug] = (await tres.json()).tasks;
+          if (tres.ok) entries[r.slug] = (await tres.json()).tasks;
         }),
       );
-      if (alive) setTasksByRoom(entries);
+      setTasksByRoom(entries);
       const details: Record<string, AgentFull> = {};
       await Promise.all(
         roomList.flatMap((r) => r.agents).map(async (a) => {
           const dres = await fetch(`/api/agents/${a.id}`);
-          if (dres.ok && alive) details[a.id] = (await dres.json()).agent;
+          if (dres.ok) details[a.id] = (await dres.json()).agent;
         }),
       );
-      if (alive) setAgentDetails(details);
-    })();
-    return () => { alive = false; };
+      setAgentDetails(details);
+      setLoadError(null);
+    } catch (err) {
+      // keep last known state when server is unreachable and offer a retry
+      setLoadError(err instanceof Error ? err.message : "Could not reach the office engine.");
+    }
   }, []);
+
+  useEffect(() => {
+    void load();
+    return () => {
+      if (refreshTimer.current !== null) window.clearTimeout(refreshTimer.current);
+    };
+  }, [load, reloadNonce]);
+
+  useOfficeEvents((event) => {
+    if (event.type === "task.delta") return;
+    if (event.type.startsWith("task.") || event.type.startsWith("approval.") || event.type.startsWith("question.")) {
+      if (refreshTimer.current !== null) return;
+      refreshTimer.current = window.setTimeout(() => {
+        refreshTimer.current = null;
+        void load();
+      }, 220);
+    }
+  });
 
   const allTasks = useMemo(
     () => rooms.flatMap((r) => (tasksByRoom[r.slug] ?? []).map((t) => ({ ...t, room: r }))),
@@ -77,23 +99,40 @@ export default function AgentsView() {
     : "No agents working right now.";
 
   return (
-    <div style={{ position: "absolute", inset: 0 }}>
+    <div className="agentsview">
       <div className="topbar">
-        <div className="seg">
-          <button className="on">Overview</button>
-          <button disabled title="Agent memory arrives with the Brain (M3)">Memory</button>
-          <button disabled title="Connections arrive with MCP assignments (M2 data exists — view polish later)">Connections</button>
-          <button disabled title="Activity feed arrives with approvals (M4)">Activity</button>
+        <div className="seg" role="tablist" aria-label="Agents view">
+          <button type="button" role="tab" aria-selected="true" className="on">
+            Overview
+          </button>
         </div>
       </div>
       <div className="topright">
-        <button className="iconbtn" onClick={openSearchPalette} title="Search (Ctrl+K)" aria-label="Search">
+        <button type="button" className="iconbtn" onClick={openSearchPalette} title="Search (Ctrl+K)" aria-label="Search">
           <svg className="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
         </button>
-        <span className="kbd">⌘K</span>
+        <span className="kbd">{searchShortcutLabel()}</span>
       </div>
 
-      <div className="agentgrid">
+      {loadError && rooms.length === 0 ? (
+        <div className="braincenter card" role="alert">
+          <p style={{ fontSize: 14, fontWeight: 600 }}>Could not load agents</p>
+          <p className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>{loadError}</p>
+          <button type="button" className="btn-ghost" style={{ marginTop: 12 }} onClick={() => setReloadNonce((n) => n + 1)}>
+            Retry
+          </button>
+        </div>
+      ) : (
+        <>
+          {loadError && (
+            <div className="officeerror alert error" role="alert">
+              <span>Some agent details could not refresh. {loadError}</span>
+              <button type="button" className="btn-ghost sm" onClick={() => setReloadNonce((n) => n + 1)}>
+                Retry
+              </button>
+            </div>
+          )}
+          <div className="agentgrid">
         <div className="colcards">
           <div className="card pad">
             <div className="cardhead">
@@ -101,7 +140,7 @@ export default function AgentsView() {
                 <svg className="ic" style={{ width: 13, height: 13 }} viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z" /></svg>
               </span>
               <h3>Now</h3>
-              <span className="faint num">{working.length} steps</span>
+              <span className="faint num">{working.length} working</span>
             </div>
             {working.length === 0 && <p className="faint" style={{ fontSize: 12.5 }}>Nothing running.</p>}
             {working.map((t) => {
@@ -158,6 +197,7 @@ export default function AgentsView() {
               <h3>Agents</h3>
               <span className="faint num">{allAgents.length} of 16 seats</span>
             </div>
+            {allAgents.length === 0 && <p className="faint" style={{ fontSize: 12.5 }}>Loading agents…</p>}
             {allAgents.map((a) => {
               const detail = agentDetails[a.id];
               return (
@@ -189,7 +229,9 @@ export default function AgentsView() {
             })}
           </div>
         </div>
-      </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

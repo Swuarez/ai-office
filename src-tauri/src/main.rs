@@ -1,24 +1,23 @@
-use std::fs::OpenOptions;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::net::TcpStream;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ai_office_engine::config::EngineConfig;
+use ai_office_engine::orchestrator::running_task_count;
+use ai_office_engine::state::AppState;
 use tauri::{Manager, Runtime, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_updater::UpdaterExt;
 
-struct SidecarState(Mutex<Option<(Child, u16, bool)>>);
-
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .expect("bind ephemeral port")
-        .local_addr()
-        .expect("local addr")
-        .port()
+struct EngineHandle {
+    #[cfg_attr(debug_assertions, allow(dead_code))]
+    port: u16,
+    state: Arc<AppState>,
 }
+
+#[derive(Default)]
+struct EngineState(Mutex<Option<EngineHandle>>);
 
 fn health_active_tasks(port: u16) -> Option<i64> {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).ok()?;
@@ -37,154 +36,48 @@ fn health_active_tasks(port: u16) -> Option<i64> {
     digits.parse().ok()
 }
 
-fn find_dev_sidecar_app() -> Option<PathBuf> {
-    // cargo/tauri dev: exe lives under src-tauri/target/<profile>/; walk up
-    // ancestors looking for the workspace dist-sidecar/app tree.
-    let exe = std::env::current_exe().ok()?;
-    for anc in exe.ancestors() {
-        let candidate = anc.join("dist-sidecar").join("app");
-        if candidate.join("server.js").exists() {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
-fn sidecar_path(app: &tauri::AppHandle) -> PathBuf {
-    if cfg!(debug_assertions) {
-        if let Some(dir) = find_dev_sidecar_app() {
-            let p = dir.join("ai-office-server.exe");
-            if p.exists() {
-                let _ = app;
-                return p;
-            }
-        }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let p = dir.join("ai-office-server.exe");
-            if p.exists() {
-                let _ = app;
-                return p;
-            }
-        }
-    }
-    app.path()
-        .resource_dir()
-        .map(|d| d.join("ai-office-server.exe"))
-        .unwrap_or_else(|_| PathBuf::from("ai-office-server.exe"))
-}
-
-fn resource_app_dir(app: &tauri::AppHandle) -> PathBuf {
-    if cfg!(debug_assertions) {
-        if let Some(dir) = find_dev_sidecar_app() {
-            return dir;
-        }
-    }
-    if let Ok(res) = app.path().resource_dir() {
-        let app_dir = res.join("app");
-        if app_dir.exists() {
-            return app_dir;
-        }
-        return res;
-    }
-    PathBuf::from("dist-sidecar").join("app")
-}
-
-fn node_dir(app: &tauri::AppHandle) -> PathBuf {
-    if cfg!(debug_assertions) {
-        if let Some(dir) = find_dev_sidecar_app() {
-            // dist-sidecar/app -> dist-sidecar/resources/node
-            let node = dir
-                .parent()
-                .map(|d| d.join("resources").join("node"))
-                .unwrap_or_default();
-            if node.exists() {
-                return node;
-            }
-        }
-    }
-    if let Ok(res) = app.path().resource_dir() {
-        let node = res.join("node");
-        if node.exists() {
-            return node;
-        }
-    }
-    PathBuf::from("dist-sidecar").join("resources").join("node")
-}
-
-fn sidecar_log_tail(app: &tauri::AppHandle) -> String {
-    let Ok(data_dir) = app.path().app_data_dir() else {
-        return String::new();
-    };
-    let path = data_dir.join("logs").join("sidecar.log");
-    let Ok(content) = std::fs::read_to_string(&path) else {
-        return String::new();
-    };
-    let tail_start = content.len().saturating_sub(900);
-    let mut start = tail_start;
-    while start < content.len() && !content.is_char_boundary(start) {
-        start += 1;
-    }
-    format!("\n\n--- sidecar log (tail) ---\n{}", &content[start..])
-}
-
-fn spawn_sidecar(app: &tauri::AppHandle) -> Result<(Child, u16), String> {
-    let port = free_port();
+fn start_engine<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<EngineHandle, String> {
     let data_dir = app
         .path()
         .app_data_dir()
         .map_err(|e| format!("app data dir: {e}"))?;
     std::fs::create_dir_all(&data_dir).map_err(|e| format!("create data dir: {e}"))?;
+    let config = EngineConfig::resolve(Some(data_dir));
 
-    let node_path = node_dir(app);
-    let old_path = std::env::var("PATH").unwrap_or_default();
-    let path_env = format!("{};{}", node_path.display(), old_path);
+    #[cfg(debug_assertions)]
+    let bound = {
+        // `tauri dev` keeps the window on Vite (:1420); Vite proxies /api to the
+        // fixed dev engine port (47821 by default, or PORT when overridden).
+        let addr = format!("{}:{}", config.host, config.port);
+        tauri::async_runtime::block_on(ai_office_engine::bind_addr(config, &addr))
+            .map_err(|e| format!("start engine on {addr}: {}", e.message))?
+    };
+    #[cfg(not(debug_assertions))]
+    let bound = tauri::async_runtime::block_on(ai_office_engine::bind_ephemeral(config))
+        .map_err(|e| format!("start engine: {}", e.message))?;
 
-    let log_dir = data_dir.join("logs");
-    std::fs::create_dir_all(&log_dir).ok();
-    let log_file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(log_dir.join("sidecar.log"))
-        .ok();
-    let mut cmd = Command::new(sidecar_path(app));
-    cmd.current_dir(resource_app_dir(app))
-        .env("PORT", port.to_string())
-        .env("HOSTNAME", "127.0.0.1")
-        .env("AI_OFFICE_DATA_DIR", &data_dir)
-        .env("AI_OFFICE_NODE_DIR", &node_path)
-        .env("PATH", path_env);
-    match log_file.as_ref().and_then(|f| f.try_clone().ok()) {
-        Some(clone) => {
-            cmd.stdout(Stdio::from(clone));
+    let (addr, state, listener) = bound;
+    let serve_state = state.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = ai_office_engine::serve_listener(listener, serve_state).await {
+            eprintln!("ai-office-server error: {}", e.message);
         }
-        None => {
-            cmd.stdout(Stdio::null());
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if health_active_tasks(addr.port()).is_some() {
+            return Ok(EngineHandle {
+                port: addr.port(),
+                state,
+            });
         }
+        std::thread::sleep(Duration::from_millis(120));
     }
-    match log_file.as_ref().and_then(|f| f.try_clone().ok()) {
-        Some(clone) => {
-            cmd.stderr(Stdio::from(clone));
-        }
-        None => {
-            cmd.stderr(Stdio::null());
-        }
-    }
-    let child = cmd.spawn().map_err(|e| format!("spawn sidecar: {e}"))?;
-    Ok((child, port))
+    Err("engine did not become healthy in time".to_string())
 }
 
-fn kill_sidecar<R: Runtime>(app: &tauri::AppHandle<R>) {
-    if let Some(state) = app.try_state::<SidecarState>() {
-        if let Some((mut child, _, _)) = state.0.lock().unwrap().take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
-}
-
-fn check_for_updates_inner(app: &tauri::AppHandle) -> Result<String, String> {
+fn check_for_updates_inner<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<String, String> {
     let update = tauri::async_runtime::block_on(async {
         app.updater()
             .map_err(|e| e.to_string())?
@@ -207,9 +100,6 @@ fn check_for_updates_inner(app: &tauri::AppHandle) -> Result<String, String> {
             "Update {version} available — install it later from Customize → About."
         ));
     }
-    // The running sidecar locks its exe in the install dir; stop it first
-    // so the NSIS update can overwrite it cleanly.
-    kill_sidecar(app);
     tauri::async_runtime::block_on(async {
         update.download_and_install(|_, _| {}, || {}).await
     })
@@ -229,96 +119,56 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![check_for_updates])
-        .manage(SidecarState(Mutex::new(None)))
+        .manage(EngineState::default())
         .setup(|app| {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                let mut last_error = String::new();
-                let mut started = false;
-                for _attempt in 0..3 {
-                    let (mut child, port) = match spawn_sidecar(&handle) {
-                        Ok(v) => v,
-                        Err(e) => {
-                            last_error = e;
-                            continue;
-                        }
-                    };
-                    let deadline = Instant::now() + Duration::from_secs(15);
-                    let mut ok = false;
-                    while Instant::now() < deadline {
-                        match child.try_wait() {
-                            Ok(Some(_status)) => {
-                                last_error = "sidecar exited during startup".to_string();
-                                break;
-                            }
-                            Ok(None) => {}
-                            Err(e) => {
-                                last_error = format!("wait sidecar: {e}");
-                                break;
-                            }
-                        }
-                        if health_active_tasks(port).is_some() {
-                            ok = true;
-                            break;
-                        }
-                        std::thread::sleep(Duration::from_millis(300));
+                let engine = match start_engine(&handle) {
+                    Ok(engine) => engine,
+                    Err(e) => {
+                        handle
+                            .dialog()
+                            .message(format!("Could not start the AI Office engine.\n\n{e}"))
+                            .title("AI Office")
+                            .blocking_show();
+                        std::process::exit(1);
                     }
-                    if ok {
-                        if let Some(state) = handle.try_state::<SidecarState>() {
-                            *state.0.lock().unwrap() = Some((child, port, true));
-                        } else {
-                            let _ = child.kill();
-                        }
-                        if let Some(window) = handle.get_webview_window("main") {
-                            let url: tauri::Url =
-                                format!("http://127.0.0.1:{port}/").parse().expect("url");
+                };
+                #[cfg(not(debug_assertions))]
+                let port = engine.port;
+                if let Some(state) = handle.try_state::<EngineState>() {
+                    *state.0.lock().unwrap() = Some(engine);
+                }
+
+                // Production serves the embedded SPA from the engine itself.
+                #[cfg(not(debug_assertions))]
+                if let Some(window) = handle.get_webview_window("main") {
+                    match format!("http://127.0.0.1:{port}/").parse::<tauri::Url>() {
+                        Ok(url) => {
                             let _ = window.navigate(url);
                         }
-                        let h2 = handle.clone();
-                        std::thread::spawn(move || {
-                            let _ = check_for_updates_inner(&h2);
-                        });
-                        started = true;
-                        break;
-                    }
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    if last_error.is_empty() {
-                        last_error = "sidecar did not become healthy in time".to_string();
+                        Err(e) => eprintln!("invalid engine url: {e}"),
                     }
                 }
-                if !started {
-                    let tail = sidecar_log_tail(&handle);
-                    handle
-                        .dialog()
-                        .message(format!(
-                            "Could not start the AI Office server.\n\n{last_error}{tail}"
-                        ))
-                        .title("AI Office")
-                        .blocking_show();
-                    std::process::exit(1);
-                }
+
+                let update_handle = handle.clone();
+                std::thread::spawn(move || {
+                    let _ = check_for_updates_inner(&update_handle);
+                });
             });
             Ok(())
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
-                let (port_opt, started_ok) = app
-                    .try_state::<SidecarState>()
+                let active = app
+                    .try_state::<EngineState>()
                     .and_then(|s| {
-                        let guard = s.0.lock().unwrap();
-                        guard.as_ref().map(|(_, p, started)| (*p, *started))
+                        s.0.lock()
+                            .ok()
+                            .and_then(|guard| guard.as_ref().map(|e| running_task_count(&e.state)))
                     })
-                    .unwrap_or((0, false));
-                let active = if port_opt == 0 {
-                    0
-                } else {
-                    health_active_tasks(port_opt)
-                        // Health unreachable after a successful start: warn anyway
-                        // (the sidecar may be mid-crash; quitting is still safest prompted).
-                        .unwrap_or(if started_ok { 1 } else { 0 })
-                };
+                    .unwrap_or(0);
                 if active > 0 {
                     let proceed = app
                         .dialog()
@@ -330,17 +180,11 @@ fn main() {
                         .blocking_show();
                     if !proceed {
                         api.prevent_close();
-                        return;
                     }
                 }
-                kill_sidecar(app);
             }
         })
         .build(tauri::generate_context!())
         .expect("build tauri app")
-        .run(|app_handle, event| {
-            if let tauri::RunEvent::Exit = event {
-                kill_sidecar(app_handle);
-            }
-        });
+        .run(|_app_handle, _event| {});
 }

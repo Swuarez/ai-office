@@ -1,5 +1,3 @@
-"use client";
-
 import { Component, type ReactNode } from "react";
 
 /** Contains 3D scene failures so a broken GLB can't white-screen the app. */

@@ -1,20 +1,23 @@
-"use client";
-
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 
 export default function AskBar({
   onSubmit,
+  busy = false,
+  inputRef,
 }: {
   onSubmit: (text: string) => void;
+  busy?: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const [text, setText] = useState("");
   return (
     <form
       className="askbar"
+      aria-busy={busy}
       onSubmit={(e) => {
         e.preventDefault();
         const value = text.trim();
-        if (!value) return;
+        if (!value || busy) return;
         setText("");
         onSubmit(value);
       }}
@@ -24,12 +27,14 @@ export default function AskBar({
         Ask
       </span>
       <input
+        ref={inputRef}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="Ask, or say its name…"
-        aria-label="Ask or create a task"
+        placeholder="Describe a task…"
+        aria-label="Create a task in the current room"
+        disabled={busy}
       />
-      <button type="submit" className="micbtn" title="Create task" aria-label="Create task">
+      <button type="submit" className="micbtn" title="Create task" aria-label="Create task" disabled={busy}>
         <svg className="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
       </button>
     </form>

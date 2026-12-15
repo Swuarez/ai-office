@@ -36,7 +36,8 @@ jobs:
       - name: Test
         run: npm test
 
-      # beforeBuildCommand in tauri.conf.json runs `npm run build:sidecar`.
+      # beforeBuildCommand in tauri.conf.json runs `npm run build` (Vite -> dist/),
+      # which the Rust engine embeds at compile time via rust-embed.
       - name: Build, sign, and publish Tauri release
         uses: tauri-apps/tauri-action@v0
         env:

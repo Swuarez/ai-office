@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
 import { ROOM_COLORS, type RoomInfo, type TaskInfo } from "./types";
 import { regionColor, type BrainSummary } from "../views/brain-ui";
@@ -156,12 +154,17 @@ export default function SearchPalette({
 
   let lastGroup = "";
   return (
-    <div className="palette-overlay open" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="palette card" role="dialog" aria-label="Search">
+    <div
+      className="palette-overlay open"
+      role="presentation"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="palette card" role="dialog" aria-modal="true" aria-label="Search">
         <div className="palinput">
           <svg className="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
           <input
             ref={inputRef}
+            aria-label="Search tasks, notes, agents, and rooms"
             placeholder="Search tasks, notes, agents, rooms…"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setSelected(0); }}
@@ -170,7 +173,11 @@ export default function SearchPalette({
           <span className="kbd">esc</span>
         </div>
         <div className="palresults">
-          {rows.length === 0 && <p style={{ padding: "14px 10px", color: "var(--faint)", fontSize: 13 }}>No matches.</p>}
+          {rows.length === 0 && (
+            <p className="palempty">
+              {q ? `No matches for “${query.trim()}”. Try a room, agent, task, or note title.` : "Start typing to search tasks, notes, agents, and rooms."}
+            </p>
+          )}
           {rows.map((row) => {
             flatIndex++;
             const idx = flatIndex;
@@ -180,6 +187,7 @@ export default function SearchPalette({
               <div key={row.key}>
                 {header}
                 <button
+                  type="button"
                   className={`palrow${idx === clampedSelected ? " sel" : ""}`}
                   onClick={() => { row.run(); onClose(); }}
                   onMouseEnter={() => setSelected(idx)}
