@@ -2,7 +2,7 @@
 name = "ai-office-engine"
 version = "1.1.1"
 edition = "2021"
-description = "AI Office local engine: Axum API, SQLite, orchestrator, Brain, MCP, curator"
+description = "Flow local engine: Axum API, SQLite, orchestrator, Brain, MCP, curator"
 
 [lib]
 name = "ai_office_engine"

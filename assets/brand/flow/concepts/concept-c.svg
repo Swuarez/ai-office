@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Conduit concept">
+  <defs>
+    <clipPath id="tile">
+      <rect x="16" y="16" width="224" height="224" rx="56"/>
+    </clipPath>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="#0A0A0F"/>
+  <g clip-path="url(#tile)">
+    <path d="M84 240V98Q84 68 114 68H172" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M84 128H148" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linecap="round"/>
+  </g>
+</svg>

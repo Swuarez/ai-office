@@ -1,4 +1,4 @@
-# AI Office — Product
+# Flow — Product
 
 <!-- impeccable:product-schema 1 -->
 
@@ -12,7 +12,7 @@ One user (the owner), working locally on a Windows machine. They delegate real c
 
 ## Product Purpose
 
-AI Office is a small AI company living in a Three.js office. Three themed rooms — Coding, Content/Social, Research — each staffed by configurable agents. The user drops tasks; agents claim and execute them with real tools (MCP servers and built-ins), post results, and deposit what they learned into a shared **Brain** — a real Obsidian-compatible Markdown vault organized by an AI curator (the Librarian). Success means tasks finish through real tool use, results land on the task, and the Brain compounds useful, retrievable knowledge.
+Flow is a small AI company living in a Three.js office. Three themed rooms — Coding, Content/Social, Research — each staffed by configurable agents. The user drops tasks; agents claim and execute them with real tools (MCP servers and built-ins), post results, and deposit what they learned into a shared **Brain** — a real Obsidian-compatible Markdown vault organized by an AI curator (the Librarian). Success means tasks finish through real tool use, results land on the task, and the Brain compounds useful, retrievable knowledge.
 
 ## Positioning
 
@@ -22,7 +22,7 @@ Two things a neighboring chat or agent product could not truthfully claim at onc
 
 - Runs entirely locally on the owner's Windows machine; no accounts, auth, billing, or cloud deployment.
 - Ships as a Tauri v2 Windows desktop app: a single per-user NSIS installer (no admin) whose UI is the embedded web SPA; signed auto-updates come from GitHub Releases on startup or on demand. The installer is unsigned, so Windows SmartScreen may warn.
-- Data lives outside the install folder and survives updates/uninstall: database + settings in `%APPDATA%\com.swuarez.aioffice\`; Brain vault at `Documents\AI Office\brain-vault` (path configurable in Settings).
+- Data lives outside the install folder and survives updates/uninstall: database + settings in `%APPDATA%\com.swuarez.aioffice\`; Brain vault at `Documents\Flow\brain-vault` (path configurable in Settings).
 - The same vault folder can be opened in Obsidian at any time; the app keeps a SQLite FTS5 index for retrieval.
 - Model access uses the owner's own API keys through Anthropic-compatible and OpenAI-compatible adapters (covering OpenRouter, Groq, LM Studio, Ollama); keys stay server-side.
 - MCP servers (stdio and HTTP) are local processes/resources the user explicitly registers; tools are assigned per agent.
@@ -41,7 +41,7 @@ Two things a neighboring chat or agent product could not truthfully claim at onc
 
 ## Brand Commitments
 
-- Product name: **AI Office**.
+- Product name: **Flow**.
 - Approved agent look: low-poly robot with a white shell head, large black visor, glowing arc eyes, black chest plate and shoulder caps, stub arms/legs with flat black soles; no props, fingers, or antenna; one shared rigged mesh, per-agent tint on the white shell.
 - User-supplied visual reference (2026-12-14, binding): dark floating-panel shell over a black canvas; white-pill active nav; folder/room lists with colored dots and counts; translucent cards with thin borders; centered segmented pills; bottom-right persistent assistant action stack; bottom-center ask pill; dotted-matrix numerals; amber accent for charts/sliders; full-bleed particle visuals (Brain hologram in-app). Mock: `design-mock/index.html`. Identity lives in precise details: particle Brain, mint accents, dotted numerals.
 

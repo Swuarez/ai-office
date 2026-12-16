@@ -1,4 +1,4 @@
-# Releasing AI Office (desktop)
+# Releasing Flow (desktop)
 
 One installer, auto-updates from GitHub Releases. Published builds are
 **unsigned** (Windows SmartScreen warns on first run — "More info → Run
@@ -30,7 +30,7 @@ anyway"). Update packages themselves are always minisign-signed and verified.
    `latest.json`.
 7. Verify: install the release exe on a clean profile, launch, confirm data
    under `%APPDATA%\com.swuarez.aioffice\` and vault default under
-   `Documents\AI Office\brain-vault`.
+   `Documents\Flow\brain-vault`.
 
 ## Rollback
 

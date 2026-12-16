@@ -56,7 +56,7 @@ export default function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <div>
-          <div className="name">ai office</div>
+          <div className="name">flow</div>
           <div className="ws">
             <span className={`livedot ${connection}`} aria-hidden="true" />
             {CONN_LABEL[connection]}

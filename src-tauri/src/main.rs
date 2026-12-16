@@ -92,7 +92,7 @@ fn check_for_updates_inner<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Stri
     let confirmed = app
         .dialog()
         .message(format!("Version {version} is available. Install and restart now?"))
-        .title("AI Office update")
+        .title("Flow update")
         .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel)
         .blocking_show();
     if !confirmed {
@@ -128,8 +128,8 @@ fn main() {
                     Err(e) => {
                         handle
                             .dialog()
-                            .message(format!("Could not start the AI Office engine.\n\n{e}"))
-                            .title("AI Office")
+                            .message(format!("Could not start the Flow engine.\n\n{e}"))
+                            .title("Flow")
                             .blocking_show();
                         std::process::exit(1);
                     }
@@ -175,7 +175,7 @@ fn main() {
                         .message(format!(
                             "{active} task(s) are still running. Quit anyway? They will resume on next launch."
                         ))
-                        .title("AI Office")
+                        .title("Flow")
                         .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel)
                         .blocking_show();
                     if !proceed {

@@ -1,7 +1,7 @@
 [package]
 name = "ai-office"
 version = "1.1.1"
-description = "AI Office — local AI company in a 3D office"
+description = "Flow — local AI company in a 3D office"
 authors = ["Swuarez"]
 edition = "2021"
 

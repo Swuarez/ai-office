@@ -61,7 +61,7 @@ impl EngineConfig {
         if self.desktop {
             home_dir()
                 .join("Documents")
-                .join("AI Office")
+                .join("Flow")
                 .join("brain-vault")
         } else {
             self.data_dir.join("brain-vault")

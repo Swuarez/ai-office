@@ -159,7 +159,7 @@ pub async fn serve_config(config: EngineConfig) -> AppResult<()> {
         .local_addr()
         .map_err(|e| AppError::internal(format!("local_addr failed: {e}")))?;
     println!(
-        "AI Office engine listening on http://{local} (db: {})",
+        "Flow engine listening on http://{local} (db: {})",
         config.db_path.display()
     );
     serve_listener(listener, state).await

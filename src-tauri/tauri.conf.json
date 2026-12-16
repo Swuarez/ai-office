@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AI Office",
+  "productName": "Flow",
   "version": "1.1.1",
   "identifier": "com.swuarez.aioffice",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "AI Office",
+        "title": "Flow",
         "width": 1280,
         "height": 800,
         "minWidth": 900,

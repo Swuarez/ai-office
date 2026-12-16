@@ -408,7 +408,7 @@ async fn api_surface_parity_and_spa_fallback() {
     assert_eq!(res.status(), StatusCode::OK);
     assert!(res.headers()[header::CONTENT_TYPE].to_str().unwrap().contains("text/html"));
     let html = res.text().await.unwrap();
-    assert!(html.contains("AI Office"));
+    assert!(html.contains("Flow"));
 
     // SSE initial comment + event delivery
     let mut stream_res = engine.client.get(format!("{}/api/events", engine.base)).send().await.unwrap();

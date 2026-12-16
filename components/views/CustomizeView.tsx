@@ -829,7 +829,7 @@ export default function CustomizeView() {
                 <div className="section-head">
                   <div>
                     <h2 className="section-title">About</h2>
-                    <p className="sectiondesc">AI Office — auto-update via GitHub Releases (desktop shell).</p>
+                    <p className="sectiondesc">Flow — auto-update via GitHub Releases (desktop shell).</p>
                   </div>
                 </div>
                 <div className="form-actions">
