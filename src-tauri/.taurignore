@@ -1,0 +1,3 @@
+# Build artifacts are watched by cargo itself; ignoring them avoids Windows
+# EBUSY warnings while the Tauri CLI is compiling.
+target/
