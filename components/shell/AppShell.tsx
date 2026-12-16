@@ -275,7 +275,7 @@ export default function AppShell() {
         )}
         {view === "customize" && <CustomizeView />}
 
-        <AssistantStack working={workingTask} usage={usage} connection={connection} />
+        {view !== "customize" && <AssistantStack working={workingTask} usage={usage} connection={connection} />}
         {askError && (
           <div className="toast-error" role="alert">
             {askError}

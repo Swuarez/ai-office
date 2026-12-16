@@ -528,9 +528,41 @@ input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 .feedcontent p { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .feedtime { font-size: 10.5px; }
 
-/* customize */
-.scrollpage .pageinner.customizepage { max-width: 800px; gap: 18px; }
-.customizepage .pagehead { margin-bottom: 2px; }
+/* customize: fixed settings surface with section tabs */
+.customizeview { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px; padding: 22px 20px 18px; overflow: hidden; }
+.cz-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; flex: none; }
+.cz-head h1 { font-size: 25px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+.cz-head p { font-size: 13px; margin-top: 6px; max-width: 620px; line-height: 1.55; }
+.cz-saved { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--green); border: 1px solid rgba(140,224,189,.28); background: rgba(140,224,189,.06); border-radius: 999px; padding: 5px 10px; flex: none; white-space: nowrap; }
+.cz-saved .ic { width: 13px; height: 13px; }
+.cz-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: rgba(10,10,16,.72); align-self: flex-start; flex: none; backdrop-filter: blur(10px); }
+.cz-tab { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; padding: 6px 12px; border-radius: 999px; transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out, transform var(--motion-fast) var(--ease-out); }
+.cz-tab:hover:not(.on) { color: var(--text); background: var(--panel2); }
+.cz-tab.on { background: #fff; color: #000; font-weight: 500; }
+.cz-tab:active:not(.on) { transform: scale(.98); }
+.cz-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cz-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; padding-right: 2px; animation: panelIn var(--motion-base) var(--ease-out); }
+.cz-panehead { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex: none; }
+.cz-panehead h2 { display: flex; align-items: center; gap: 8px; }
+.cz-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 4px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.cz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
+.cz-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; text-align: center; padding: 30px 22px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.015); flex: none; }
+.cz-empty p { font-size: 13px; }
+.cz-empty .small { max-width: 340px; line-height: 1.5; }
+.cz-empty .btn-ghost { margin-top: 4px; }
+.cz-loading { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); align-self: flex-start; }
+.cz-agentcard { width: 100%; }
+.cz-agentmain { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; text-align: left; }
+.cz-agentmain .rowtitle, .cz-agentmain .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cz-toast { position: absolute; left: 16px; right: 16px; bottom: 16px; max-width: 560px; z-index: 40; display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 14px; border-radius: 12px; border: 1px solid rgba(255,122,114,.4); background: rgba(52,14,14,.95); color: #ffd4d0; font-size: 12.5px; line-height: 1.45; box-shadow: 0 12px 30px rgba(0,0,0,.4); }
+.cz-overlay { position: fixed; inset: 0; z-index: 30; padding: 24px; align-items: center; justify-content: center; }
+.cz-overlay.open { display: flex; }
+.cz-dialog { width: min(660px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 70px rgba(0,0,0,.55); animation: dialogIn var(--motion-base) var(--ease-out); }
+@keyframes dialogIn { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.cz-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); flex: none; }
+.cz-dialog-head h2 { font-size: 15px; font-weight: 600; }
+.cz-dialog-body { padding: 16px; overflow-y: auto; min-height: 0; }
+.cz-modalform { display: flex; flex-direction: column; gap: 12px; }
 .settings-stack { display: flex; flex-direction: column; gap: 18px; }
 .sectioncard { display: flex; flex-direction: column; gap: 14px; }
 .section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
@@ -627,6 +659,14 @@ input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
   /* Compact dock on short windows: keep the working-task card only so scroll pages stay clear. */
   .stack .stackusage, .stack .stackstatus { display: none; }
   .stack .stackwork .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: calc(var(--stack-w) - 66px); }
+  .customizeview { padding: 14px 16px 12px; gap: 8px; }
+  .cz-head h1 { font-size: 22px; }
+  .cz-head p { margin-top: 3px; font-size: 12px; line-height: 1.45; }
+  .cz-tab { padding: 5px 11px; }
+  .cz-pane { gap: 10px; }
+}
+@media (max-width: 880px) {
+  .cz-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
