@@ -55,11 +55,14 @@ export default function Sidebar({
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div>
-          <div className="name">flow</div>
-          <div className="ws">
-            <span className={`livedot ${connection}`} aria-hidden="true" />
-            {CONN_LABEL[connection]}
+        <div className="brandid">
+          <img className="brandmark" src="/flow-mark.svg" alt="" aria-hidden="true" />
+          <div>
+            <div className="name">flow</div>
+            <div className="ws">
+              <span className={`livedot ${connection}`} aria-hidden="true" />
+              {CONN_LABEL[connection]}
+            </div>
           </div>
         </div>
       </div>
