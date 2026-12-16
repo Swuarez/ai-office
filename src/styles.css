@@ -1,9 +1,10 @@
 @import "tailwindcss";
 
-/* ---- AI Office design tokens (ported from design-mock) ---- */
+/* ---- Flow design tokens (ported from design-mock) ---- */
 :root {
   --bg: #050508;
   --sidebar: #0a0a10;
+  --ink: #0a0a0f;
   --panel: rgba(255, 255, 255, 0.028);
   --panel2: rgba(255, 255, 255, 0.05);
   --line: rgba(255, 255, 255, 0.09);
@@ -34,7 +35,8 @@ body { background: var(--bg); color: var(--text); font-family: Inter, system-ui,
 .sidebar { width: 252px; flex: none; height: calc(100vh - 24px); margin: 12px 0 12px 12px; background: var(--sidebar); border: 1px solid var(--line); border-radius: 18px; display: flex; flex-direction: column; padding: 14px 10px; overflow-y: auto; }
 .brand { display: flex; align-items: flex-start; justify-content: space-between; padding: 2px 8px 10px; }
 .brandid { display: flex; align-items: center; gap: 9px; }
-.brandmark { width: 13px; height: 22px; flex: none; }
+.brandtile { width: 26px; height: 26px; flex: none; display: grid; place-items: center; background: var(--ink); border: 1px solid var(--line); border-radius: 7px; }
+.brandmark { width: 12px; height: 20px; display: block; }
 .brand .name { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .brand .ws { color: var(--muted); font-size: 12px; margin-top: 2px; display: flex; align-items: center; gap: 4px; }
 .iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }

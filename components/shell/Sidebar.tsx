@@ -56,7 +56,9 @@ export default function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <div className="brandid">
-          <img className="brandmark" src="/flow-mark.svg" alt="" aria-hidden="true" />
+          <span className="brandtile">
+            <img className="brandmark" src="/flow-mark.svg" alt="" aria-hidden="true" />
+          </span>
           <div>
             <div className="name">flow</div>
             <div className="ws">
